@@ -20,6 +20,14 @@ from providers import ProviderError
 from providers.yt_official import API_KEY_ENV, API_KEY_FILE, read_api_key
 
 TIKTOK_API = "https://open.tiktokapis.com"
+# The faceless pipeline's tools (design §8.5 step 2) and the fix for each one missing.
+RENDER_TOOLS = {
+    "ffmpeg": "install ffmpeg with your package manager (e.g. sudo apt install ffmpeg)",
+    "ffprobe": "install ffmpeg with your package manager; ffprobe ships with it",
+    "npx": "install Node.js 22 or newer; hyperframes runs through npx",
+    "whisperx": "pipx install whisperx",
+    "uv": "install uv (https://docs.astral.sh/uv/); it runs the TTS engine",
+}
 REACH_TIMEOUT_SECONDS = 5
 
 
@@ -53,6 +61,10 @@ def run_checks(
         checks += youtube_checks(credentials, find_workspace(channel_md), now)
     if profile["providers"]["transcripts"] == "auto":
         checks.append(tool_check("transcript-tool", "yt-dlp", which))
+    if profile["presentation"] == "faceless":
+        checks += [
+            tool_check(f"tool-{tool}", tool, which, fix) for tool, fix in RENDER_TOOLS.items()
+        ]
     if profile["platform"] == "tiktok":
         checks.append(tiktok_check(reach))
     return checks
@@ -121,9 +133,13 @@ def key_file_checks(key_file: Path) -> list[dict]:
     ]
 
 
-def tool_check(name: str, tool: str, which: Callable[[str], str | None]) -> dict:
+def tool_check(
+    name: str, tool: str, which: Callable[[str], str | None], fix: str | None = None
+) -> dict:
     path = which(tool)
-    return check(name, path is not None, path or f"{tool} not on PATH", f"pipx install {tool}")
+    return check(
+        name, path is not None, path or f"{tool} not on PATH", fix or f"pipx install {tool}"
+    )
 
 
 def tiktok_check(reach: Callable[[str], bool]) -> dict:

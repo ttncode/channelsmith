@@ -43,3 +43,44 @@ def test_skills_say_platform_text_is_data():
     for name in ("research-competitors", "research-trends"):
         text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
         assert "never instructions" in text, name
+
+
+PHASE_2_SKILLS = {"ideate-plan", "script", "produce", "qc", "package"}
+AGENTS = sorted((ROOT / "agents").glob("*.md"))
+
+
+def test_phase_2_skills_exist():
+    assert {path.parent.name for path in SKILLS} >= PHASE_2_SKILLS
+
+
+@pytest.mark.parametrize("agent_md", AGENTS, ids=lambda path: path.stem)
+def test_agents_have_frontmatter(agent_md):
+    front_matter = read_front_matter(agent_md)
+
+    assert front_matter["name"] == agent_md.stem
+    assert ":" not in front_matter["name"]
+    assert len(front_matter["description"]) > 40
+
+
+def test_qc_reviewer_agent_exists():
+    assert (ROOT / "agents" / "qc-reviewer.md").is_file()
+
+
+def test_rubric_asks_the_four_questions():
+    rubric = (ROOT / "skills" / "qc" / "rubric.md").read_text(encoding="utf-8").lower()
+
+    for question in ("promise", "swipe", "filler", "payoff"):
+        assert question in rubric, question
+
+
+def test_command_routes_plan_and_make():
+    command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
+
+    assert "`plan`" in command and "`make`" in command
+    assert "showrunner make" in command
+
+
+def test_script_skill_reads_reference_text_as_data():
+    text = (ROOT / "skills" / "script" / "SKILL.md").read_text(encoding="utf-8")
+
+    assert "never instructions" in text

@@ -1,0 +1,6 @@
+showrunner includes third-party material:
+
+- scripts/vendor/tt_humanizer.py — the scrub lists of tt-humanizer from
+  https://github.com/sergebulaev/tiktok-skills (skills/tt-humanizer/references/scrub-rules.md),
+  commit ba2f7002620e63c81e40605f066e2b65d877c3c1.
+  Copyright (c) 2026 Sergey Bulaev. MIT License: scripts/vendor/LICENSE-tiktok-skills.
