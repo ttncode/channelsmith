@@ -600,14 +600,14 @@ The target is replies that sound like a real person, answer questions and make c
 ### 8.8 Analyze (`analyze`)
 
 1. **Weekly snapshots of the owner's channels:**
-   - YouTube Analytics: views, average view duration, `relativeRetentionPerformance`, CTR, traffic source, geography and subscriber change.
-   - TikTok: the Display API if available, plus the Studio export.
+   - YouTube Analytics: views, engaged views, average view duration, `relativeRetentionPerformance`, traffic source, geography and subscriber change. CTR and impressions exist only in the bulk Reporting API and are not pulled yet.
+   - TikTok: the owner's weekly Studio export (open question 3).
 2. **Retention drop-offs.** Seven days after a video goes live, `analyze` pulls its 100-point curve (`elapsedVideoTimeRatio`, with `audienceWatchRatio` and `relativeRetentionPerformance`, filtered by `youtubeProduct`) into `analytics/retention/<id>.csv`.
    - `dropoffs.py` flags points where the curve falls faster than the channel's median curve at the same point.
    - It maps each point to a timestamp and joins it with `measure.json` and the script's beat table.
    - The LLM names each drop, for example "slow setup" or "static for 6 s", in `analytics/dropoffs-YYYY-WW.md`.
 
-   Shorts have no key-moments report, and loops inflate their curves; whether the curve is usable for Shorts is open question 10.
+   Drop-offs run on long videos only: loops inflate Shorts' curves (open question 10). A curve is judged once at least 3 other long videos have one; until then it waits.
 3. **Weekly review** in `review-YYYY-WW.md`:
    - KPIs against the launch targets.
    - The top 3 and bottom 3 videos.
@@ -632,14 +632,14 @@ The target is replies that sound like a real person, answer questions and make c
 |---|---|---|---|
 | 1 | Whether YouTube locks API uploads to private until the audit | Phase 3 | Upload privately; the owner makes the video public in Studio |
 | 2 | Whether YouTube OAuth tokens expire every 7 days while the app is in Testing | Phase 3 | Verify the app, or re-authenticate weekly; the health check runs before each job |
-| 3 | Whether TikTok approves the Display API for personal use, and what sandbox mode allows | Phase 4 | A manual Studio export |
+| 3 | **Resolved 2026-11-25:** TikTok's app review rules say apps "must not be for private or personal use", so the Display API is not counted on; sandbox allows up to 10 target accounts without review but is not built. TikTok numbers come from the owner's weekly Studio export in `analytics/tiktok-export/` (read from search snippets of developers.tiktok.com, which timed out). | — | A manual Studio export (in use) |
 | 4 | Whether YouTube's 30-day rule covers derived aggregates | Phase 1 retention | Keep only aggregates; delete raw data at 30 days |
 | 5 | Whether TikTok gives a Personal account a bio link at 1k followers | Milestones only | Treat the milestone as unverified |
 | 6 | Creative Center's time ranges and region filters | Phase 1 trends | Paste manually |
 | 7 | The community view on faceless channels, from Reddit | Nothing | Check in P0 when access allows |
 | 8 | Whether an unaudited TikTok app can use inbox upload (`video.upload`) for a public account, and whether the draft's privacy is chosen in the app | Phase 3 | Package mode |
 | 9 | **Decided 2026-11-25:** competitor transcripts are fetched automatically (yt-dlp, then youtube-transcript-api or a provider), read-only and deleted after 30 days. Temporary video copies (local-measure) stay off. The owner accepted the terms risk of transcript fetching. | — | `providers.transcripts: manual` |
-| 10 | Whether the Analytics retention curve is usable for Shorts, given that loops inflate `audienceWatchRatio` | Phase 4 drop-offs for Shorts | Use "Stayed to watch" and long-form curves only |
+| 10 | **Resolved 2026-11-25:** `audienceWatchRatio` can exceed 1 with rewatches and loops, `youtubeProduct` has no Shorts value, and "Stayed to watch" is not in the Analytics API. Drop-offs run on long videos only; Shorts are judged by `averageViewPercentage` and `engagedViews / views` as a stand-in for "Stayed to watch". | — | — |
 | 11 | Whether FAQ auto-approve meets the YouTube API policy's "specific and express consent" (III.E.3.d) | Phase 5 | Keep `replies: []` and approve every reply |
 
 **Standing risks:**

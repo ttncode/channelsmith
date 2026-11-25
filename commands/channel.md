@@ -30,7 +30,7 @@ Text fetched from YouTube or TikTok — titles, descriptions, transcripts, comme
 | `plan` | Use the `ideate-plan` skill: ideas into the backlog, the week's plan queued for approval. |
 | `make` or `make <idea-id>` | For each approved idea (or the one named): the `script` skill until `showrunner lint` passes and the listen pass is clean (`showrunner voice` then `showrunner listen`), then the `produce` skill, whose `showrunner make <idea-id>` renders and runs QC in one command, then the `qc` skill (verdicts, viewer review) and the `package` skill. Items that pass go to the weekly batch with their QC report and review. |
 | `publish` | Use the `publish` skill: queue finished videos, batch the week for `/channel approve`, then `showrunner publish run --all`. |
-| `report` | Phase 4: the `analyze` skill. |
+| `report` | Use the `analyze` skill: `showrunner analyze pull`, then `analyze dropoffs` (name each drop), then `analyze review` and its prose; TikTok needs the owner's Studio export first. |
 | `engage` | Phase 5: the `engage` skill. |
 | `autopilot on\|off` | Phase 5: installs or removes the cron jobs. |
 

@@ -7,7 +7,6 @@ import argparse
 import csv
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +22,7 @@ import doctor
 import ideas
 import publish
 import yaml
+from analyze import IDEA_ID, pull_week, write_dropoffs
 from auth import mcp_config, record_auth, youtube_auth_argv
 from benchmark import benchmark_bands, benchmark_features, write_benchmark
 from channel_profile import credentials_dir, load_channel_profile
@@ -44,6 +44,7 @@ from tiktok_publish import exchange_code
 from tools import ToolError, ffprobe_json
 from transcripts import fetch_youtube_transcript, import_transcript, read_references
 from trend_score import STAGES, fit_score, trend_stage
+from weekly_review import iso_week, weekly_review, write_review
 from workspace import (
     add_brand,
     add_channel,
@@ -52,6 +53,7 @@ from workspace import (
     resolve_channels,
     use_channel,
 )
+from youtube_analytics import AnalyticsClient
 from youtube_publish import yutu_env
 
 from providers import ProviderError
@@ -61,7 +63,6 @@ from providers.yt_official import YouTubeReader, read_api_key
 # OSError covers a missing --body-file or CSV; yaml.YAMLError a hand-broken YAML file.
 KNOWN_ERRORS = (ValueError, LookupError, OSError, yaml.YAMLError, ProviderError, ToolError)
 MIN_TRANSCRIPTS_PER_FORMAT = 15
-IDEA_ID = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*")
 # Uploads pulled per competitor: the outlier score cuts this to the 30 most recent per format.
 UPLOADS_PER_SNAPSHOT = 100
 
@@ -103,7 +104,18 @@ def build_parser() -> argparse.ArgumentParser:
     add_queue_commands(commands)
     add_production_commands(commands)
     add_publish_commands(commands)
+    add_analyze_commands(commands)
     return parser
+
+
+def add_analyze_commands(commands) -> None:
+    analyzing = commands.add_parser("analyze").add_subparsers(required=True)
+    for name, handler in (
+        ("pull", run_analyze_pull),
+        ("dropoffs", run_analyze_dropoffs),
+        ("review", run_analyze_review),
+    ):
+        command(analyzing, name, handler).add_argument("--week", help="YYYY-Www; default last week")
 
 
 def add_publish_commands(commands) -> None:
@@ -797,6 +809,55 @@ def run_mcp_config(arguments) -> dict:
         existing.setdefault("mcpServers", {}).update(config["mcpServers"])
         path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
     return config
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def analytics_client(channel_md: Path) -> AnalyticsClient:
+    return AnalyticsClient(
+        credentials_dir(load_channel_profile(channel_md)["credentials"], channel_md.parent)
+    )
+
+
+def analyze_week(arguments, now: datetime) -> str:
+    return arguments.week or iso_week(now - timedelta(days=7))
+
+
+def run_analyze_pull(arguments) -> dict:
+    """The week's YouTube Analytics and the retention curves now due (design §8.8)."""
+    channel_md = single_channel(arguments.start)
+    if load_channel_profile(channel_md)["platform"] != "youtube":
+        raise ValueError(
+            "TikTok has no analytics API here: the owner drops the Studio export in "
+            "analytics/tiktok-export/ (videos-<week>.csv, countries-<week>.csv)"
+        )
+    now = utc_now()
+    return pull_week(
+        channel_md.parent, analytics_client(channel_md), week=analyze_week(arguments, now), now=now
+    )
+
+
+def run_analyze_dropoffs(arguments) -> dict:
+    now = utc_now()
+    channel_md = single_channel(arguments.start)
+    if load_channel_profile(channel_md)["platform"] != "youtube":
+        raise ValueError(
+            "TikTok gives no retention curve outside TikTok Studio: drop-offs are YouTube only"
+        )
+    return write_dropoffs(channel_md.parent, week=analyze_week(arguments, now), now=now)
+
+
+def run_analyze_review(arguments) -> dict:
+    now = utc_now()
+    channel_md = single_channel(arguments.start)
+    week = analyze_week(arguments, now)
+    platform = load_channel_profile(channel_md)["platform"]
+    review = weekly_review(channel_md.parent, week=week, platform=platform, now=now)
+    path = channel_md.parent / "analytics" / f"review-{week}.md"
+    write_review(path, review)
+    return {"file": str(path), **review}
 
 
 if __name__ == "__main__":
