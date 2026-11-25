@@ -1,0 +1,11 @@
+# OAuth and provider secrets belong in ~/.config/showrunner/, never in this repo
+client_secret*.json
+*.token.json
+.env
+.env.*
+
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
