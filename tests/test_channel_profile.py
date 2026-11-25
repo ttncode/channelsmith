@@ -213,3 +213,15 @@ def test_faq_auto_approve_accepted(tmp_path):
     profile = load_channel_profile(write_channel(tmp_path, BRAND, channel))
 
     assert profile["auto_approve"]["replies"] == ["faq"]
+
+
+@pytest.mark.parametrize(
+    ("override", "field"),
+    [
+        ({"publish": {"tiktok_mode": "Inbox"}}, "publish.tiktok_mode"),
+        ({"youtube": {"oauth_testing": "no"}}, "youtube.oauth_testing"),
+    ],
+)
+def test_optional_publish_settings_validated(tmp_path, override, field):
+    with pytest.raises(ChannelProfileError, match=field.replace(".", r"\.")):
+        load_channel_profile(write_channel(tmp_path, BRAND, {**CHANNEL, **override}))

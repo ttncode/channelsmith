@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import subprocess
@@ -42,6 +43,29 @@ def workspace(tmp_path, monkeypatch, capsys):
     return root
 
 
+class OwnerTerminal(io.StringIO):
+    """The owner's terminal, answering with the given lines."""
+
+    def __init__(self, *lines):
+        super().__init__()
+        self.answers = list(lines)
+
+    def readline(self, *args):
+        return self.answers.pop(0) + "\n" if self.answers else ""
+
+
+def test_approve_without_a_terminal_refuses(workspace, capsys, monkeypatch):
+    import terminal_approval
+
+    def no_tty(*args, **kwargs):
+        raise OSError(6, "No such device or address")
+
+    monkeypatch.setattr(terminal_approval, "open", no_tty, raising=False)
+
+    assert run(capsys, "approve", "--all", "--start", str(workspace)) == 2
+    assert "your own terminal" in output(capsys)["error"]
+
+
 def run(capsys, *argv):
     capsys.readouterr()
     return main(list(argv))
@@ -80,7 +104,7 @@ def test_status(workspace, capsys):
     assert output(capsys)["channels"][0]["launch_phase"] == "P0"
 
 
-def test_queue_add_list_decide(workspace, capsys, tmp_path):
+def test_queue_add_list_decide(workspace, capsys, tmp_path, monkeypatch):
     body = tmp_path / "body.md"
     body.write_text("Pick one", encoding="utf-8")
     start = str(channel_dir(workspace))
@@ -106,8 +130,10 @@ def test_queue_add_list_decide(workspace, capsys, tmp_path):
     run(capsys, "queue", "list", "--all", "--start", str(workspace))
     assert [item["title"] for item in output(capsys)["items"]] == ["Niche"]
 
-    assert run(capsys, "queue", "decide", path, "approve", "--choice", "2") == 0
-    assert output(capsys)["choice"] == 2
+    monkeypatch.setattr(showrunner, "open_terminal", lambda: OwnerTerminal("choose 2"))
+
+    assert run(capsys, "approve", "--all", "--start", str(workspace)) == 0
+    assert output(capsys)["results"] == [{"path": path, "status": "approved", "choice": 2}]
 
 
 def test_trend_score(capsys):
@@ -849,3 +875,186 @@ def test_marks_must_be_a_mapping(workspace, capsys, tmp_path):
 
     assert code == 2
     assert "marks" in output(capsys)["error"]
+
+
+def ready_to_publish(root):
+    channel = channel_dir(root)
+    idea = "2026-12-01-trees"
+    (channel / "scripts" / idea).mkdir(parents=True, exist_ok=True)
+    (channel / "scripts" / idea / "script.check.json").write_text(
+        '{"status": "pass"}', encoding="utf-8"
+    )
+    render = channel / "renders" / idea
+    render.mkdir(parents=True, exist_ok=True)
+    (render / "qc-report.json").write_text('{"status": "pass"}', encoding="utf-8")
+    (render / "final.mp4").write_bytes(b"v")
+    (render / "package.yaml").write_text(
+        yaml.safe_dump({"title": "T", "category_id": 27, "ai_disclosure": False}), encoding="utf-8"
+    )
+    return idea
+
+
+def test_publish_queue_batch_run(workspace, capsys, monkeypatch):
+    import publish
+
+    idea = ready_to_publish(workspace)
+    start = str(channel_dir(workspace))
+    monkeypatch.setattr(
+        publish, "upload_video", lambda *a, **k: {"video_id": "v9", "url": "https://youtu.be/v9"}
+    )
+
+    run(capsys, "publish", "queue", idea, "--start", start)
+    item = output(capsys)["path"]
+    run(capsys, "publish", "batch", "--week", "2026-W49", "--start", start)
+    batch = output(capsys)["path"]
+    monkeypatch.setattr(showrunner, "open_terminal", lambda: OwnerTerminal("y"))
+    run(capsys, "approve", "--start", start)
+    assert output(capsys)["results"][0]["path"] == batch
+
+    assert run(capsys, "publish", "run", "--all", "--start", start) == 0
+    result = output(capsys)
+    assert result["results"] == [
+        {
+            "item": item,
+            "status": "published",
+            "video_id": "v9",
+            "url": "https://youtu.be/v9",
+            "go_live_at": None,
+            "privacy": "private",
+        }
+    ]
+    assert result["errors"] == []
+
+
+def test_publish_run_reports_unapproved(workspace, capsys):
+    idea = ready_to_publish(workspace)
+    start = str(channel_dir(workspace))
+    run(capsys, "publish", "queue", idea, "--start", start)
+
+    run(capsys, "publish", "run", idea, "--start", start)
+
+    assert "not approved" in output(capsys)["errors"][0]["error"]
+
+
+def test_publish_record(workspace, capsys):
+    published = channel_dir(workspace) / "published"
+    published.mkdir(exist_ok=True)
+    (published / "2026-12-01-trees.yaml").write_text(
+        "idea_id: 2026-12-01-trees\nplatform: tiktok\nstatus: packaged\n", encoding="utf-8"
+    )
+
+    run(
+        capsys,
+        "publish",
+        "record",
+        "2026-12-01-trees",
+        "--url",
+        "u",
+        "--video-id",
+        "1",
+        "--start",
+        str(channel_dir(workspace)),
+    )
+
+    assert output(capsys)["file"].endswith("2026-12-01-trees.yaml")
+
+
+def test_auth_youtube_runs_yutu_interactively_and_records(workspace, capsys, monkeypatch):
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"], seen["kwargs"] = argv, kwargs
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(showrunner.subprocess, "run", fake_run)
+
+    assert run(capsys, "auth", "youtube", "--start", str(channel_dir(workspace))) == 0
+    assert seen["argv"][:2] == ["yutu", "auth"]
+    assert "capture_output" not in seen["kwargs"]
+    assert output(capsys)["platform"] == "youtube"
+
+
+def test_mcp_config_written(workspace, capsys):
+    run(capsys, "mcp-config", "--write", "--start", str(workspace))
+
+    config = json.loads((workspace / ".mcp.json").read_text(encoding="utf-8"))
+    assert "yutu-youtube-acme" in config["mcpServers"]
+
+
+def test_publish_run_continues_after_an_unexpected_error(workspace, capsys, monkeypatch):
+    import publish
+
+    idea = ready_to_publish(workspace)
+    start = str(channel_dir(workspace))
+    run(capsys, "publish", "queue", idea, "--start", start)
+
+    def explode(*args, **kwargs):
+        raise KeyError("payload")
+
+    monkeypatch.setattr(publish, "run_publish", explode)
+
+    assert run(capsys, "publish", "run", "--all", "--start", start) == 0
+    assert "payload" in output(capsys)["errors"][0]["error"]
+
+
+def test_publish_run_for_an_unknown_idea(workspace, capsys):
+    assert (
+        run(capsys, "publish", "run", "2026-12-09-nope", "--start", str(channel_dir(workspace)))
+        == 2
+    )
+    assert "2026-12-09-nope" in output(capsys)["error"]
+
+
+def test_auth_youtube_failure_records_nothing(workspace, capsys, monkeypatch):
+    from auth import last_auth
+
+    monkeypatch.setattr(
+        showrunner.subprocess, "run", lambda argv, **kwargs: subprocess.CompletedProcess(argv, 1)
+    )
+
+    assert run(capsys, "auth", "youtube", "--start", str(channel_dir(workspace))) == 2
+    credentials = workspace.parent / "home" / ".config" / "showrunner" / "youtube-acme"
+    assert last_auth(credentials, "youtube") is None
+
+
+def test_auth_youtube_uses_the_channel_env(workspace, capsys, monkeypatch):
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(showrunner.subprocess, "run", fake_run)
+
+    run(capsys, "auth", "youtube", "--start", str(channel_dir(workspace)))
+
+    assert seen["env"]["YUTU_ROOT"] == "/"
+
+
+def test_mcp_config_keeps_other_servers(workspace, capsys):
+    (workspace / ".mcp.json").write_text(
+        json.dumps({"mcpServers": {"other": {"command": "x"}}, "x": 1}), encoding="utf-8"
+    )
+
+    run(capsys, "mcp-config", "--write", "--start", str(workspace))
+
+    config = json.loads((workspace / ".mcp.json").read_text(encoding="utf-8"))
+    assert {"other", "yutu-youtube-acme"} <= set(config["mcpServers"])
+    assert config["x"] == 1
+
+
+def test_publish_record_for_an_unknown_idea(workspace, capsys):
+    code = run(
+        capsys,
+        "publish",
+        "record",
+        "2026-12-09-nope",
+        "--url",
+        "u",
+        "--video-id",
+        "1",
+        "--start",
+        str(channel_dir(workspace)),
+    )
+
+    assert code == 2

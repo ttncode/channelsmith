@@ -1,0 +1,17 @@
+{
+  "description": "showrunner: keep the agent away from approvals, uploads and tokens (design principle 3)",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|mcp__.*yutu.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/approval_guard.py"]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -13,7 +13,7 @@ def test_add_list_decide(tmp_path):
     assert path == tmp_path / "queue" / "decision-pick-the-niche.yaml"
     assert [item["title"] for item in list_pending([tmp_path])] == ["Pick the niche"]
 
-    decided = decide(path, "approve", now=NOW)
+    decided = decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
 
     assert decided["status"] == "approved"
     assert yaml.safe_load(path.read_text(encoding="utf-8"))["decided_at"] == "2026-11-25T09:00:00Z"
@@ -30,21 +30,24 @@ def test_same_title_gets_unique_file(tmp_path):
 def test_choice_stored(tmp_path):
     path = add_item(tmp_path, kind="decision", title="Niche", body="", options=["a", "b", "c"])
 
-    assert decide(path, "approve", choice=2, now=NOW)["choice"] == 2
+    assert (
+        decide(path, "approve", choice=2, answer="y", confirmed_by="terminal", now=NOW)["choice"]
+        == 2
+    )
 
 
 def test_choice_outside_options_rejected(tmp_path):
     path = add_item(tmp_path, kind="decision", title="Niche", body="", options=["a", "b"])
 
     with pytest.raises(ValueError, match="choice"):
-        decide(path, "approve", choice=3, now=NOW)
+        decide(path, "approve", choice=3, answer="y", confirmed_by="terminal", now=NOW)
 
 
 def test_unknown_verdict_rejected(tmp_path):
     path = add_item(tmp_path, kind="decision", title="Niche", body="")
 
     with pytest.raises(ValueError, match="verdict"):
-        decide(path, "maybe", now=NOW)
+        decide(path, "maybe", answer="y", confirmed_by="terminal", now=NOW)
 
 
 def test_unknown_kind_rejected(tmp_path):
@@ -54,10 +57,10 @@ def test_unknown_kind_rejected(tmp_path):
 
 def test_decided_item_cannot_be_decided_again(tmp_path):
     path = add_item(tmp_path, kind="decision", title="Niche", body="")
-    decide(path, "reject", now=NOW)
+    decide(path, "reject", answer="y", confirmed_by="terminal", now=NOW)
 
     with pytest.raises(ValueError, match="already"):
-        decide(path, "approve", now=NOW)
+        decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
 
     assert yaml.safe_load(path.read_text(encoding="utf-8"))["status"] == "rejected"
 
@@ -73,13 +76,15 @@ def test_approve_with_options_needs_a_choice(tmp_path):
     path = add_item(tmp_path, kind="decision", title="Niche", body="", options=["a", "b"])
 
     with pytest.raises(ValueError, match="choice"):
-        decide(path, "approve", now=NOW)
+        decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
 
 
 def test_reject_with_options_needs_no_choice(tmp_path):
     path = add_item(tmp_path, kind="decision", title="Niche", body="", options=["a", "b"])
 
-    assert decide(path, "reject", now=NOW)["status"] == "rejected"
+    assert (
+        decide(path, "reject", answer="y", confirmed_by="terminal", now=NOW)["status"] == "rejected"
+    )
 
 
 def test_origin_recorded(tmp_path):
@@ -99,7 +104,7 @@ def test_edit_body_of_pending_item(tmp_path):
 
 def test_edit_decided_item_refused(tmp_path):
     path = add_item(tmp_path, kind="reply", title="Reply", body="draft")
-    decide(path, "approve", now=NOW)
+    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
 
     with pytest.raises(ValueError, match="already"):
         edit_item(path, body="late")
@@ -110,7 +115,7 @@ def test_decide_outside_a_queue_dir_refused(tmp_path):
     stray.write_text("status: pending\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="queue"):
-        decide(stray, "approve", now=NOW)
+        decide(stray, "approve", answer="y", confirmed_by="terminal", now=NOW)
 
 
 def test_malformed_item_named(tmp_path):
@@ -119,3 +124,53 @@ def test_malformed_item_named(tmp_path):
 
     with pytest.raises(ValueError, match="mapping"):
         list_pending([tmp_path])
+
+
+def test_decision_records_the_owners_answer(tmp_path):
+    path = add_item(tmp_path, kind="decision", title="Niche", body="")
+
+    assert (
+        decide(path, "approve", answer=" yes, go ", confirmed_by="terminal", now=NOW)["answer"]
+        == "yes, go"
+    )
+
+
+def test_decision_without_answer_refused(tmp_path):
+    path = add_item(tmp_path, kind="decision", title="Niche", body="")
+
+    with pytest.raises(ValueError, match="answer"):
+        decide(path, "approve", answer="  ", confirmed_by="terminal", now=NOW)
+
+
+def test_payload_and_outcome(tmp_path):
+    from approval_queue import items, set_outcome
+
+    path = add_item(tmp_path, kind="publish", title="Trees", body="", payload={"idea_id": "x"})
+    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+
+    item = set_outcome(path, "published", details={"video_id": "abc"}, now=NOW)
+
+    assert item["status"] == "published"
+    assert item["outcome"] == {"video_id": "abc", "at": "2026-11-25T09:00:00Z"}
+    assert [i["payload"] for i in items(tmp_path, kind="publish", status="published")] == [
+        {"idea_id": "x"}
+    ]
+
+
+def test_outcome_needs_an_approved_item(tmp_path):
+    from approval_queue import set_outcome
+
+    path = add_item(tmp_path, kind="publish", title="Trees", body="")
+
+    with pytest.raises(ValueError, match="approved"):
+        set_outcome(path, "published", details={}, now=NOW)
+
+
+def test_unknown_outcome_refused(tmp_path):
+    from approval_queue import set_outcome
+
+    path = add_item(tmp_path, kind="publish", title="Trees", body="")
+    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+
+    with pytest.raises(ValueError, match="outcome"):
+        set_outcome(path, "viral", details={}, now=NOW)

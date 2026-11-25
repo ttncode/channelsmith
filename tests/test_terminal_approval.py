@@ -1,0 +1,66 @@
+import io
+from datetime import UTC, datetime
+
+import pytest
+from approval_queue import add_item, read_item
+from terminal_approval import approve_interactively, open_terminal
+
+NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
+
+
+class Terminal(io.StringIO):
+    """A terminal whose owner types the given lines."""
+
+    def __init__(self, *lines):
+        super().__init__()
+        self.answers = list(lines)
+
+    def readline(self):
+        return self.answers.pop(0) + "\n" if self.answers else ""
+
+
+def pending(tmp_path, **extra):
+    path = add_item(
+        tmp_path, kind="decision", title="Pick the niche", body="Trees or space?", **extra
+    )
+    return {**read_item(path), "path": str(path)}
+
+
+def test_owner_approves_and_rejects(tmp_path):
+    first, second = pending(tmp_path), pending(tmp_path)
+    terminal = Terminal("y", "n")
+
+    results = approve_interactively([first, second], tty=terminal, now=NOW)
+
+    assert [result["status"] for result in results] == ["approved", "rejected"]
+    item = read_item(tmp_path / "queue" / "decision-pick-the-niche.yaml")
+    assert item["confirmed_by"] == "terminal"
+    assert item["answer"] == "y"
+    assert "Trees or space?" in terminal.getvalue()
+
+
+def test_options_need_a_choice(tmp_path):
+    item = pending(tmp_path, options=["trees", "space"])
+
+    results = approve_interactively([item], tty=Terminal("y", "choose 2"), now=NOW)
+
+    assert results[0]["choice"] == 2
+
+
+def test_skip_and_unclear_answers_leave_it_pending(tmp_path):
+    item = pending(tmp_path)
+
+    results = approve_interactively([item], tty=Terminal("maybe", "huh", "later"), now=NOW)
+
+    assert results == [{"path": item["path"], "status": "pending"}]
+    assert read_item(tmp_path / "queue" / "decision-pick-the-niche.yaml")["status"] == "pending"
+
+
+def test_no_terminal_says_where_to_run_it(monkeypatch):
+    def no_tty(*args, **kwargs):
+        raise OSError(6, "No such device or address")
+
+    monkeypatch.setattr("builtins.open", no_tty)
+
+    with pytest.raises(ValueError, match="your own terminal"):
+        open_terminal()

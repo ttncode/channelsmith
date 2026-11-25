@@ -26,7 +26,7 @@ def make_channel(tmp_path, platform="youtube"):
     )
 
 
-ALL_TOOLS = ("yt-dlp", "ffmpeg", "ffprobe", "npx", "whisperx", "uv")
+ALL_TOOLS = ("yt-dlp", "ffmpeg", "ffprobe", "npx", "whisperx", "uv", "yutu")
 
 
 def run(channel_md, *, reachable=True, tools=ALL_TOOLS):
@@ -41,13 +41,21 @@ def run(channel_md, *, reachable=True, tools=ALL_TOOLS):
     }
 
 
-def ready_credentials(home, channel_id="youtube-acme", *, mode=0o700, key=True):
+def ready_credentials(home, channel_id="youtube-acme", *, mode=0o700, key=True, oauth=True):
+    from auth import record_auth
+
     credentials = home / ".config" / "showrunner" / channel_id
     credentials.mkdir(parents=True)
     credentials.chmod(mode)
     if key:
         (credentials / "youtube-api-key").write_text("k\n", encoding="utf-8")
         (credentials / "youtube-api-key").chmod(0o600)
+    if oauth:
+        (credentials / "client_secret.json").write_text("{}", encoding="utf-8")
+        (credentials / "youtube.token.json").write_text("{}", encoding="utf-8")
+        for name in ("client_secret.json", "youtube.token.json"):
+            (credentials / name).chmod(0o600)
+        record_auth(credentials, "youtube", NOW)
     return credentials
 
 
@@ -188,4 +196,98 @@ def test_on_camera_channel_skips_render_tools(tmp_path, home):
         root, "acme", platform="youtube", handle="@cam", language="en", presentation="on-camera"
     )
 
-    assert not any(name.startswith("tool-") for name in run(channel_md))
+    from doctor import RENDER_TOOLS
+
+    assert not {f"tool-{tool}" for tool in RENDER_TOOLS} & set(run(channel_md))
+
+
+def test_youtube_oauth_needs_reauth_after_7_days(tmp_path, home):
+    from datetime import timedelta
+
+    from auth import record_auth
+
+    channel_md = make_channel(tmp_path)
+    credentials = ready_credentials(home, oauth=False)
+    (credentials / "client_secret.json").write_text("{}", encoding="utf-8")
+    (credentials / "youtube.token.json").write_text("{}", encoding="utf-8")
+    record_auth(credentials, "youtube", NOW - timedelta(days=8))
+
+    check = run(channel_md, tools=(*ALL_TOOLS, "yutu"))["youtube-oauth"]
+
+    assert check["ok"] is False
+    assert "auth youtube" in check["fix"]
+
+
+def test_youtube_oauth_fresh(tmp_path, home):
+
+    channel_md = make_channel(tmp_path)
+    ready_credentials(home)
+
+    checks = run(channel_md, tools=(*ALL_TOOLS, "yutu"))
+
+    assert checks["youtube-oauth"]["ok"] is True
+    assert checks["tool-yutu"]["ok"] is True
+
+
+def test_youtube_oauth_without_files(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    ready_credentials(home, oauth=False)
+
+    assert "client_secret.json" in run(channel_md)["youtube-oauth"]["fix"]
+
+
+def tiktok_inbox_channel(tmp_path, home):
+    channel_md = make_channel(tmp_path, platform="tiktok")
+    text = channel_md.read_text(encoding="utf-8").replace(
+        "credentials:", "publish:\n  tiktok_mode: inbox\ncredentials:"
+    )
+    channel_md.write_text(text, encoding="utf-8")
+    return channel_md, ready_credentials(home, "tiktok-acme")
+
+
+@pytest.mark.parametrize(
+    ("token", "ok"),
+    [
+        (None, False),
+        ('{"refresh_expires_at": "2026-01-01T00:00:00+00:00"}', False),
+        ('{"refresh_expires_at": "2027-01-01T00:00:00+00:00"}', True),
+        ("not json", False),
+    ],
+)
+def test_tiktok_token_states(tmp_path, home, token, ok):
+    channel_md, credentials = tiktok_inbox_channel(tmp_path, home)
+    (credentials / "tiktok-app.json").write_text("{}", encoding="utf-8")
+    if token is not None:
+        (credentials / "tiktok-token.json").write_text(token, encoding="utf-8")
+
+    assert run(channel_md)["tiktok-token"]["ok"] is ok
+
+
+def test_tiktok_app_file_checked_in_inbox_mode(tmp_path, home):
+    channel_md, _ = tiktok_inbox_channel(tmp_path, home)
+
+    assert run(channel_md)["tiktok-app"]["ok"] is False
+
+
+def test_verified_google_app_never_needs_weekly_sign_in(tmp_path, home):
+    from datetime import timedelta
+
+    from auth import record_auth
+
+    channel_md = make_channel(tmp_path)
+    text = channel_md.read_text(encoding="utf-8").replace(
+        "credentials:", "youtube:\n  oauth_testing: false\ncredentials:"
+    )
+    channel_md.write_text(text, encoding="utf-8")
+    credentials = ready_credentials(home)
+    record_auth(credentials, "youtube", NOW - timedelta(days=30))
+
+    assert run(channel_md)["youtube-oauth"]["ok"] is True
+
+
+def test_readable_oauth_files_fail(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    credentials = ready_credentials(home)
+    (credentials / "youtube.token.json").chmod(0o644)
+
+    assert run(channel_md)["oauth-files-private"]["ok"] is False

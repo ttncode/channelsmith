@@ -4,22 +4,28 @@ Each check is `{name, ok, detail, fix}`; a failed check carries exactly one fix 
 """
 
 import http.client
+import json
 import shutil
 import stat
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
+from auth import last_auth
 from channel_profile import ChannelProfileError, credentials_dir, load_channel_profile
 from quota import DAILY_UNITS, SEARCH_CALLS_PER_DAY, usage
 from workspace import find_workspace
+from youtube_publish import CLIENT_SECRET, TOKEN
 
 from providers import ProviderError
 from providers.yt_official import API_KEY_ENV, API_KEY_FILE, read_api_key
 
 TIKTOK_API = "https://open.tiktokapis.com"
+TIKTOK_APP = "tiktok-app.json"
+TESTING_TOKEN_LIFETIME = timedelta(days=7)
+YUTU_INSTALL = "install yutu v0.11.1 (npm i -g @eat-pray-ai/yutu@0.11.1)"
 # The faceless pipeline's tools (design §8.5 step 2) and the fix for each one missing.
 RENDER_TOOLS = {
     "ffmpeg": "install ffmpeg with your package manager (e.g. sudo apt install ffmpeg)",
@@ -65,9 +71,69 @@ def run_checks(
         checks += [
             tool_check(f"tool-{tool}", tool, which, fix) for tool, fix in RENDER_TOOLS.items()
         ]
+    if profile["platform"] == "youtube":
+        checks.append(tool_check("tool-yutu", "yutu", which, YUTU_INSTALL))
+        checks.append(youtube_oauth_check(credentials, profile, now))
+        checks.append(oauth_files_check(credentials))
     if profile["platform"] == "tiktok":
         checks.append(tiktok_check(reach))
+        if (profile.get("publish") or {}).get("tiktok_mode") == "inbox":
+            checks.append(tiktok_app_check(credentials))
+            checks.append(tiktok_token_check(credentials, now))
     return checks
+
+
+def youtube_oauth_check(credentials: Path, profile: dict, now: datetime) -> dict:
+    """The upload sign-in exists and, for an app still in Testing, is under 7 days old."""
+    missing = [name for name in (CLIENT_SECRET, TOKEN) if not (credentials / name).is_file()]
+    if missing:
+        fix = f"save the OAuth client as {credentials / CLIENT_SECRET}, then run `showrunner auth youtube`"
+        return check("youtube-oauth", False, f"missing {', '.join(missing)}", fix)
+
+    signed_in = last_auth(credentials, "youtube")
+    testing = (profile.get("youtube") or {}).get("oauth_testing", True)
+    expired = signed_in is None or (testing and now - signed_in >= TESTING_TOKEN_LIFETIME)
+    detail = f"signed in {signed_in:%Y-%m-%d}" if signed_in else "no sign-in recorded"
+    fix = "run `showrunner auth youtube` in a terminal (Testing apps' tokens expire after 7 days)"
+    return check("youtube-oauth", not expired, detail, fix)
+
+
+def tiktok_token_check(credentials: Path, now: datetime) -> dict:
+    token_file = credentials / "tiktok-token.json"
+    fix = "run `showrunner auth tiktok --code … --redirect-uri …`"
+    if not token_file.is_file():
+        return check("tiktok-token", False, f"{token_file} is missing", fix)
+    try:
+        refresh_until = datetime.fromisoformat(
+            json.loads(token_file.read_text(encoding="utf-8"))["refresh_expires_at"]
+        )
+    except (ValueError, KeyError, TypeError):
+        return check("tiktok-token", False, f"{token_file} cannot be read", fix)
+    return check(
+        "tiktok-token",
+        refresh_until > now,
+        f"refresh token valid until {refresh_until:%Y-%m-%d}",
+        fix,
+    )
+
+
+def tiktok_app_check(credentials: Path) -> dict:
+    app_file = credentials / TIKTOK_APP
+    fix = f"save your TikTok app's client_key and client_secret as JSON in {app_file}"
+    return check("tiktok-app", app_file.is_file(), str(app_file), fix)
+
+
+def oauth_files_check(credentials: Path) -> dict:
+    files = [
+        credentials / name for name in (CLIENT_SECRET, TOKEN) if (credentials / name).is_file()
+    ]
+    shared = [str(path) for path in files if is_shared(path)]
+    detail = f"{', '.join(shared)} readable by others" if shared else "owner-only"
+    return check("oauth-files-private", not shared, detail, f"chmod 600 {' '.join(shared)}")
+
+
+def is_shared(path: Path) -> bool:
+    return bool(stat.S_IMODE(path.stat().st_mode) & 0o077)
 
 
 def check(name: str, ok: bool, detail: str, fix: str | None = None) -> dict:
