@@ -4,7 +4,9 @@ Usage: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/showrunner.py" <command> [options]
 """
 
 import argparse
+import csv
 import json
+import re
 import shutil
 import sys
 from datetime import UTC, datetime, timedelta
@@ -16,12 +18,24 @@ if str(PLUGIN_ROOT) not in sys.path:
 
 import approval_queue
 import doctor
+import ideas
 import yaml
+from benchmark import benchmark_bands, benchmark_features, write_benchmark
 from channel_profile import credentials_dir, load_channel_profile
 from channel_status import channel_status
 from metrics import cadence, outlier_scores, write_outliers_csv
+from package import chapters
+from produce import prepare_voice, produce_faceless
+from qc_pacing import qc_report, write_qc_report
 from retention import purge_expired
+from review_check import validate_claims
+from script_features import script_features, write_features_csv
+from script_format import parse_script
+from script_lint import lint_script
 from snapshot import append_snapshots, parse_instant, read_snapshots, snapshot_path
+from speech import listen_report, write_wps_measured
+from tools import ToolError, ffprobe_json
+from transcripts import fetch_youtube_transcript, import_transcript, read_references
 from trend_score import STAGES, fit_score, trend_stage
 from workspace import (
     add_brand,
@@ -37,7 +51,9 @@ from providers.manual import read_manual_csv
 from providers.yt_official import YouTubeReader, read_api_key
 
 # OSError covers a missing --body-file or CSV; yaml.YAMLError a hand-broken YAML file.
-KNOWN_ERRORS = (ValueError, LookupError, OSError, yaml.YAMLError, ProviderError)
+KNOWN_ERRORS = (ValueError, LookupError, OSError, yaml.YAMLError, ProviderError, ToolError)
+MIN_TRANSCRIPTS_PER_FORMAT = 15
+IDEA_ID = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*")
 # Uploads pulled per competitor: the outlier score cuts this to the 30 most recent per format.
 UPLOADS_PER_SNAPSHOT = 100
 
@@ -77,7 +93,46 @@ def build_parser() -> argparse.ArgumentParser:
     add_search_command(commands)
     add_trend_score_command(commands)
     add_queue_commands(commands)
+    add_production_commands(commands)
     return parser
+
+
+def add_production_commands(commands) -> None:
+    transcript = commands.add_parser("transcript").add_subparsers(required=True)
+    command(transcript, "fetch", run_transcript_fetch).add_argument("video_id")
+    imported = command(transcript, "import", run_transcript_import)
+    imported.add_argument("file", type=Path, help=".vtt, .json3 or whisperX .json")
+    imported.add_argument("--video-id", required=True)
+    imported.add_argument("--platform", choices=("youtube", "tiktok"), required=True)
+    imported.add_argument("--source-url", required=True)
+    command(commands, "features", run_features)
+    command(commands, "lint", run_lint).add_argument("idea_id")
+    command(commands, "voice", run_voice).add_argument("idea_id")
+    listen = command(commands, "listen", run_listen)
+    listen.add_argument("idea_id")
+    listen.add_argument("--whisperx-json", type=Path, help="default: the voice step's voice.json")
+    benchmark = command(commands, "benchmark", run_benchmark)
+    benchmark.add_argument("--format", choices=("short", "long"), required=True)
+    benchmark.add_argument("--marks", type=Path, help="YAML {video_id: {intro_end_s, payoff_s}}")
+    command(commands, "make", run_make).add_argument("idea_id")
+    command(commands, "qc", run_qc).add_argument("idea_id")
+    review = command(commands, "review-check", run_review_check)
+    review.add_argument("idea_id")
+    review.add_argument("--claims", type=Path, required=True)
+    command(commands, "chapters", run_chapters).add_argument("idea_id")
+    add_ideas_commands(commands)
+
+
+def add_ideas_commands(commands) -> None:
+    backlog = commands.add_parser("ideas").add_subparsers(required=True)
+    add = command(backlog, "add", run_ideas_add)
+    for name in ("title", "pillar", "target-date", "source"):
+        add.add_argument(f"--{name}", required=True)
+    add.add_argument("--format", choices=ideas.FORMATS, required=True)
+    command(backlog, "list", run_ideas_list).add_argument("--status", choices=ideas.STATUSES)
+    status = command(backlog, "status", run_ideas_status)
+    status.add_argument("idea_id")
+    status.add_argument("status", choices=ideas.STATUSES)
 
 
 def command(commands, name: str, handler, *, start: bool = True) -> argparse.ArgumentParser:
@@ -378,6 +433,246 @@ def run_queue_list(arguments) -> dict:
 def run_queue_decide(arguments) -> dict:
     return approval_queue.decide(
         arguments.path, arguments.verdict, choice=arguments.choice, now=datetime.now(UTC)
+    )
+
+
+def today():
+    return datetime.now(UTC).date()
+
+
+def idea_paths(start: Path, idea_id: str) -> tuple[Path, Path, Path]:
+    """(channel.md, script.md, render dir) for an idea of the channel `start` resolves to.
+
+    Raises ValueError for an id that is not `YYYY-MM-DD-slug` or a script whose front-matter
+    `idea_id` differs from its folder, LookupError when the script is missing.
+    """
+    channel_md, render_dir = single_channel(start), idea_render_dir(start, idea_id)
+    script = channel_md.parent / "scripts" / idea_id / "script.md"
+    if not script.is_file():
+        raise LookupError(f"no script for {idea_id}: {script} is missing")
+    if parse_script(script)["idea_id"] != idea_id:
+        raise ValueError(f"{script}: front-matter idea_id must match its folder {idea_id!r}")
+    return channel_md, script, render_dir
+
+
+def idea_render_dir(start: Path, idea_id: str) -> Path:
+    if not IDEA_ID.fullmatch(idea_id):
+        raise ValueError(f"not an idea id (YYYY-MM-DD-slug): {idea_id!r}")
+    return single_channel(start).parent / "renders" / idea_id
+
+
+def run_transcript_fetch(arguments) -> dict:
+    """Fetch a reference transcript, unless the owner set `providers.transcripts: manual`."""
+    channel_md = single_channel(arguments.start)
+    profile = load_channel_profile(channel_md)
+    if profile["providers"]["transcripts"] == "manual":
+        raise ValueError("providers.transcripts is manual: paste it and use `transcript import`")
+    language = profile["language"].split("-")[0]
+    path = fetch_youtube_transcript(
+        channel_md.parent, arguments.video_id, language=language, today=today()
+    )
+    return {"file": str(path)}
+
+
+def run_transcript_import(arguments) -> dict:
+    channel_dir = single_channel(arguments.start).parent
+    path = import_transcript(
+        channel_dir,
+        arguments.file,
+        platform=arguments.platform,
+        video_id=arguments.video_id,
+        source_url=arguments.source_url,
+        today=today(),
+    )
+    return {"file": str(path)}
+
+
+def run_features(arguments) -> dict:
+    """§8.4 features of every reference script, and which formats are still low-confidence."""
+    channel_md = single_channel(arguments.start)
+    references = read_references(channel_md.parent)
+    rows = [script_features(reference) for reference in references]
+    write_features_csv(channel_md.parent / "research" / "script-features.csv", rows)
+    counts = dict.fromkeys(load_channel_profile(channel_md)["formats"], 0)
+    for row in rows:
+        counts[row["format"]] = counts.get(row["format"], 0) + 1
+    low = {name: count < MIN_TRANSCRIPTS_PER_FORMAT for name, count in counts.items()}
+    return {"rows": rows, "transcripts_per_format": counts, "low_confidence": low}
+
+
+def run_lint(arguments) -> dict:
+    channel_md, script_path, _ = idea_paths(arguments.start, arguments.idea_id)
+    report = lint_script(
+        parse_script(script_path),
+        profile=load_channel_profile(channel_md),
+        references=read_references(channel_md.parent),
+    )
+    (script_path.parent / "script.check.json").write_text(
+        json.dumps(report, indent=2), encoding="utf-8"
+    )
+    return report
+
+
+def run_listen(arguments) -> dict:
+    """WER and pacing of the TTS preview; the voice's first measured words/s is written."""
+    channel_md, script_path, render_dir = idea_paths(arguments.start, arguments.idea_id)
+    transcript = arguments.whisperx_json or render_dir / "voice.json"
+    result = json.loads(transcript.read_text(encoding="utf-8"))
+    report = listen_report(parse_script(script_path), result)
+    profile = load_channel_profile(channel_md)
+    written = None
+    if not (profile.get("voice") or {}).get("wps_measured") and report["words_per_second"]:
+        written = round(report["words_per_second"], 2)
+        write_wps_measured(channel_md, written)
+    return {**report, "wps_written": written}
+
+
+def run_benchmark(arguments) -> dict:
+    """Bands over the reference scripts of outliers (3× or more) of one format."""
+    channel_dir = single_channel(arguments.start).parent
+    outlier_ids = notable_outliers(channel_dir / "research" / "outliers.csv")
+    marks = yaml.safe_load(arguments.marks.read_text(encoding="utf-8")) if arguments.marks else {}
+    marks = require_mapping(marks or {}, "--marks (video_id → {intro_end_s, payoff_s})")
+    rows = [
+        benchmark_features(reference, (marks or {}).get(reference["video_id"]))
+        for reference in read_references(channel_dir)
+        if reference["video_id"] in outlier_ids
+    ]
+    rows = [row for row in rows if row and row["format"] == arguments.format]
+    bands = benchmark_bands(rows, outliers=len(rows), computed_on=today())
+    write_benchmark(channel_dir / "research" / "benchmark" / arguments.format, rows, bands)
+    return bands
+
+
+def require_mapping(value, label: str) -> dict:
+    """`value` when it is a YAML mapping. Raises ValueError naming `label` otherwise."""
+    if isinstance(value, dict):
+        return value
+    raise ValueError(f"{label} must be a mapping")
+
+
+def notable_outliers(path: Path) -> set[str]:
+    if not path.is_file():
+        raise LookupError(f"{path} is missing: run `outliers` first")
+    with path.open(encoding="utf-8") as file:
+        return {
+            row["video_id"]
+            for row in csv.DictReader(file)
+            if row.get("level") in {"notable", "study"}
+        }
+
+
+def run_make(arguments) -> dict:
+    """The single command: produce the faceless video, then run pacing QC on it."""
+    channel_md, script_path, _ = idea_paths(arguments.start, arguments.idea_id)
+    profile = load_channel_profile(channel_md)
+    if profile["presentation"] != "faceless":
+        raise ValueError(
+            "make produces faceless videos; on-camera footage goes through the produce skill"
+        )
+    produced = produce_faceless(script_path, profile=profile)
+    return {"produced": produced, "qc": quality_check(channel_md, script_path)}
+
+
+def run_voice(arguments) -> dict:
+    """The voice half of make: TTS for changed beats, the voice track and its whisperX words."""
+    channel_md, script_path, _ = idea_paths(arguments.start, arguments.idea_id)
+    voice = prepare_voice(script_path, profile=load_channel_profile(channel_md))
+    return {
+        "render_dir": str(voice["render_dir"]),
+        "voice": str(voice["voice"]),
+        "words": len(voice["words"]),
+        "steps": voice["steps"],
+    }
+
+
+def run_qc(arguments) -> dict:
+    channel_md, script_path, _ = idea_paths(arguments.start, arguments.idea_id)
+    return quality_check(channel_md, script_path)
+
+
+def quality_check(channel_md: Path, script_path: Path) -> dict:
+    """QC from `measure.json`, the benchmark and `qc-inputs.yaml` (verdicts, intentional gaps)."""
+    script = parse_script(script_path)
+    render_dir = channel_md.parent / "renders" / script["idea_id"]
+    measure = json.loads((render_dir / "measure.json").read_text(encoding="utf-8"))
+    inputs_path = render_dir / "qc-inputs.yaml"
+    inputs = (
+        (yaml.safe_load(inputs_path.read_text(encoding="utf-8")) or {})
+        if inputs_path.is_file()
+        else {}
+    )
+    inputs = require_mapping(inputs, str(inputs_path))
+    benchmark_path = (
+        channel_md.parent / "research" / "benchmark" / script["format"] / "benchmark.yaml"
+    )
+    benchmark = (
+        yaml.safe_load(benchmark_path.read_text(encoding="utf-8"))
+        if benchmark_path.is_file()
+        else None
+    )
+    report = qc_report(
+        measure,
+        format=script["format"],
+        platform=load_channel_profile(channel_md)["platform"],
+        benchmark=benchmark,
+        intentional_gaps=inputs.get("intentional_gaps") or [],
+        loops=bool(inputs.get("loops")),
+        verdicts=inputs.get("verdicts") or {},
+        creator_rewards=bool(inputs.get("creator_rewards")),
+        payoff_s=inputs.get("payoff_s"),
+    )
+    write_qc_report(render_dir, report)
+    return report
+
+
+def run_review_check(arguments) -> dict:
+    """Drop viewer-review claims that point at no real word or keyframe."""
+    render_dir = idea_render_dir(arguments.start, arguments.idea_id)
+    words = json.loads((render_dir / "words.json").read_text(encoding="utf-8"))
+    keyframes_path = render_dir / "keyframes.json"
+    keyframes = (
+        json.loads(keyframes_path.read_text(encoding="utf-8")) if keyframes_path.is_file() else []
+    )
+    claims = json.loads(arguments.claims.read_text(encoding="utf-8"))
+    result = validate_claims(claims, words=words, keyframes=keyframes)
+    (render_dir / "review-check.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return result
+
+
+def run_chapters(arguments) -> dict:
+    """YouTube chapter lines from the spoken length of each beat's audio."""
+    _, script_path, render_dir = idea_paths(arguments.start, arguments.idea_id)
+    script = parse_script(script_path)
+    durations = [
+        float(
+            ffprobe_json(render_dir / "audio" / f"beat-{beat['index']}.wav")["format"]["duration"]
+        )
+        if beat["voiceover"]
+        else 0.0
+        for beat in script["beats"]
+    ]
+    return {"chapters": chapters(script, durations)}
+
+
+def run_ideas_add(arguments) -> dict:
+    return ideas.add_idea(
+        single_channel(arguments.start).parent,
+        title=arguments.title,
+        pillar=arguments.pillar,
+        format=arguments.format,
+        target_date=arguments.target_date,
+        source=arguments.source,
+    )
+
+
+def run_ideas_list(arguments) -> dict:
+    return {"ideas": ideas.list_ideas(single_channel(arguments.start).parent, arguments.status)}
+
+
+def run_ideas_status(arguments) -> dict:
+    return ideas.set_status(
+        single_channel(arguments.start).parent, arguments.idea_id, arguments.status
     )
 
 

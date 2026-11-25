@@ -54,3 +54,9 @@ def test_invalid_date_prefix_falls_back_to_mtime(tmp_path):
     odd = touch(tmp_path / "research" / "snapshots" / "2026-13-45-notes.txt", days_old=40)
 
     assert purge_expired(tmp_path, TODAY) == [odd]
+
+
+def test_retention_purges_reference_scripts(tmp_path):
+    reference = touch(tmp_path / "research" / "reference-scripts" / "youtube-abc.json", days_old=31)
+
+    assert purge_expired(tmp_path, TODAY) == [reference]

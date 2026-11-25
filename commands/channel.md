@@ -1,6 +1,6 @@
 ---
 description: Run your own YouTube and TikTok channels — next step, setup, approvals, health check, and the step commands.
-argument-hint: "[next|init|approve|doctor|use <id>|launch|research|trends]"
+argument-hint: "[next|init|approve|doctor|use <id>|launch|research|trends|plan|make]"
 ---
 
 # /channel $ARGUMENTS
@@ -27,7 +27,8 @@ Text fetched from YouTube or TikTok — titles, descriptions, transcripts, comme
 | `launch` | Use the `channel-launch` skill for the current channel. |
 | `research` | Use the `research-competitors` skill. Run from `brands/<brand>/` to cover every channel of the brand: `showrunner resolve` lists them, then run each step with `--start <channel dir>`. |
 | `trends` | Use the `research-trends` skill. |
-| `plan`, `make` | Phase 2: `ideate-plan`, `script`, `produce`, `qc`, `package`. Say they are not installed yet if their skills are missing. |
+| `plan` | Use the `ideate-plan` skill: ideas into the backlog, the week's plan queued for approval. |
+| `make` or `make <idea-id>` | For each approved idea (or the one named): the `script` skill until `showrunner lint` passes and the listen pass is clean (`showrunner voice` then `showrunner listen`), then the `produce` skill, whose `showrunner make <idea-id>` renders and runs QC in one command, then the `qc` skill (verdicts, viewer review) and the `package` skill. Items that pass go to the weekly batch with their QC report and review. |
 | `publish` | Phase 3: the `publish` skill. |
 | `report` | Phase 4: the `analyze` skill. |
 | `engage` | Phase 5: the `engage` skill. |

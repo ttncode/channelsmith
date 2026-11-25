@@ -26,7 +26,10 @@ def make_channel(tmp_path, platform="youtube"):
     )
 
 
-def run(channel_md, *, reachable=True, tools=("yt-dlp",)):
+ALL_TOOLS = ("yt-dlp", "ffmpeg", "ffprobe", "npx", "whisperx", "uv")
+
+
+def run(channel_md, *, reachable=True, tools=ALL_TOOLS):
     return {
         check["name"]: check
         for check in run_checks(
@@ -164,3 +167,25 @@ def test_relative_credentials_resolve_from_channel_dir(tmp_path, home, monkeypat
 
     assert run(channel_md)["credentials-dir"]["detail"].endswith("is missing")
     assert str(tmp_path / "home" / "keys") in run(channel_md)["credentials-dir"]["fix"]
+
+
+def test_faceless_channel_checks_render_tools(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    ready_credentials(home)
+
+    checks = run(channel_md, tools=("yt-dlp", "ffmpeg", "ffprobe", "npx", "uv"))
+
+    assert checks["tool-ffmpeg"]["ok"] is True
+    assert checks["tool-whisperx"]["ok"] is False
+    assert "pipx install whisperx" in checks["tool-whisperx"]["fix"]
+
+
+def test_on_camera_channel_skips_render_tools(tmp_path, home):
+    root = tmp_path / "channels"
+    init_workspace(root)
+    add_brand(root, "acme")
+    channel_md = add_channel(
+        root, "acme", platform="youtube", handle="@cam", language="en", presentation="on-camera"
+    )
+
+    assert not any(name.startswith("tool-") for name in run(channel_md))

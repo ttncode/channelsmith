@@ -5,7 +5,12 @@ from datetime import date
 from pathlib import Path
 
 RETENTION_DAYS = 30
-RAW_DIRS = ("research/snapshots", "research/transcripts", "comments/raw")
+RAW_DIRS = (
+    "research/snapshots",
+    "research/transcripts",
+    "research/reference-scripts",
+    "comments/raw",
+)
 DATE_PREFIX = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 
 
