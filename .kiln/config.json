@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "artifact_language": "en",
+  "repo": {
+    "kind": "single",
+    "root": null
+  },
+  "vcs": {
+    "provider": "github",
+    "protected": [],
+    "integration_branch": "main",
+    "branch_pattern": "${type}/${id}"
+  },
+  "tracker": {
+    "provider": "github"
+  },
+  "stack": {
+    "id": "unknown",
+    "cmd": {
+      "test": "uv run --group dev pytest -q",
+      "lint": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "test_fast": ""
+    },
+    "steps": [
+      {
+        "id": "lint",
+        "run": "${cmd.lint}"
+      },
+      {
+        "id": "unit",
+        "run": "${cmd.test}"
+      }
+    ]
+  },
+  "knowledge": {
+    "tier": 0
+  },
+  "auto": {
+    "bounded": false,
+    "full": false
+  },
+  "work": {
+    "committed": true
+  },
+  "rules": {
+    "budget_lines": 200
+  },
+  "implement": {
+    "mode": "inline"
+  },
+  "learnings": {
+    "read_from": []
+  }
+}
