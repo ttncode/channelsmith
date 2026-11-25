@@ -1058,3 +1058,317 @@ def test_publish_record_for_an_unknown_idea(workspace, capsys):
     )
 
     assert code == 2
+
+
+LONG = "vidlong0001"
+SHORT = "vidshort001"
+
+
+class FakeAnalytics:
+    def __init__(self):
+        self.curves = []
+
+    def video_stats(self, start, end):
+        return [
+            {"video": LONG, "creatorContentType": "VIDEO_ON_DEMAND", "views": 900},
+            {"video": SHORT, "creatorContentType": "SHORTS", "views": 3000, "engagedViews": 2100},
+        ]
+
+    def traffic_sources(self, start, end):
+        return [{"insightTrafficSourceType": "YT_SEARCH", "views": 500}]
+
+    def countries(self, start, end):
+        return [{"country": "US", "views": 700}, {"country": "IN", "views": 300}]
+
+    def retention_curve(self, video_id):
+        self.curves.append(video_id)
+        return retention_rows()
+
+
+def retention_rows(steep_at=None):
+    rows, watch = [], 1.0
+    for index in range(1, 101):
+        ratio = index / 100
+        watch -= 0.004 + (0.06 if steep_at == round(ratio, 2) else 0)
+        rows.append(
+            {
+                "elapsedVideoTimeRatio": ratio,
+                "audienceWatchRatio": watch,
+                "relativeRetentionPerformance": 0.55,
+            }
+        )
+    return rows
+
+
+def publish_video(channel, idea, video_id, go_live, fmt):
+    (channel / "published").mkdir(exist_ok=True)
+    record = {
+        "idea_id": idea,
+        "platform": "youtube",
+        "status": "published",
+        "video_id": video_id,
+        "go_live_at": go_live,
+    }
+    (channel / "published" / f"{idea}.yaml").write_text(yaml.safe_dump(record), encoding="utf-8")
+    script = channel / "scripts" / idea
+    script.mkdir(parents=True, exist_ok=True)
+    (script / "script.md").write_text(
+        f"---\nidea_id: {idea}\nformat: {fmt}\n---\n\n| time | voiceover | on-screen | visual |\n|---|---|---|---|\n"
+        "| 0:00 | Hook | | |\n| 0:20 | Long setup | | |\n",
+        encoding="utf-8",
+    )
+    render = channel / "renders" / idea
+    render.mkdir(parents=True, exist_ok=True)
+    (render / "measure.json").write_text(
+        json.dumps({"duration_s": 100.0, "gaps": []}), encoding="utf-8"
+    )
+
+
+def test_pull_writes_the_week_and_due_curves_once(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    publish_video(channel, "2026-11-01-old", LONG, "2026-11-02T15:00:00Z", "long")
+    publish_video(channel, "2026-11-03-short", SHORT, "2026-11-04T15:00:00Z", "short")
+    publish_video(channel, "2026-11-24-new", "vidnew00001", "2026-11-24T15:00:00Z", "long")
+    fake = FakeAnalytics()
+    monkeypatch.setattr(showrunner, "analytics_client", lambda channel_md: fake)
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+
+    assert run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel)) == 0
+    result = output(capsys)
+
+    week = json.loads((channel / "analytics" / "youtube-2026-W47.json").read_text(encoding="utf-8"))
+    assert week["period"] == {"start": "2026-11-16", "end": "2026-11-22"}
+    assert week["countries"][0] == {"country": "US", "views": 700}
+    assert result["retention"] == [str(channel / "analytics" / "retention" / f"{LONG}.csv")]
+    assert {skip["video_id"]: skip["reason"] for skip in result["skipped"]} == {
+        SHORT: "short: loops inflate the curve (open question 10)",
+        "vidnew00001": "live under 7 days",
+    }
+
+    run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel))
+    assert fake.curves == [LONG]
+
+
+def test_pull_on_tiktok_points_to_the_export(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    monkeypatch.setattr(showrunner, "load_channel_profile", lambda path: {"platform": "tiktok"})
+
+    assert run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel)) == 2
+    assert "tiktok-export" in output(capsys)["error"]
+
+
+def test_dropoffs_report_lists_each_drop_with_an_empty_label(workspace, capsys):
+    channel = channel_dir(workspace)
+    retention = channel / "analytics" / "retention"
+    retention.mkdir(parents=True)
+    ids = ["vidbase0001", "vidbase0002", "vidbase0003", LONG]
+    for number, video_id in enumerate(ids):
+        publish_video(
+            channel,
+            f"2026-11-0{number + 1}-v",
+            video_id,
+            f"2026-11-0{number + 1}T15:00:00Z",
+            "long",
+        )
+        rows = retention_rows(0.3 if video_id == LONG else None)
+        lines = ["elapsedVideoTimeRatio,audienceWatchRatio,relativeRetentionPerformance"]
+        lines += [f"{r['elapsedVideoTimeRatio']},{r['audienceWatchRatio']},0.5" for r in rows]
+        (retention / f"{video_id}.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    assert run(capsys, "analyze", "dropoffs", "--week", "2026-W48", "--start", str(channel)) == 0
+    result = output(capsys)
+
+    report = (channel / "analytics" / "dropoffs-2026-W48.md").read_text(encoding="utf-8")
+    assert result["videos"] == 4
+    assert f"## {LONG} 2026-11-04-v" in report
+    assert "- 0:30 beat 2 “Long setup”" in report
+    assert report.count("label:") == 1
+
+    run(capsys, "analyze", "dropoffs", "--week", "2026-W49", "--start", str(channel))
+    assert output(capsys)["videos"] == 0
+
+
+def test_review_writes_the_numbers(workspace, capsys):
+    channel = channel_dir(workspace)
+
+    assert run(capsys, "analyze", "review", "--week", "2026-W47", "--start", str(channel)) == 0
+
+    assert output(capsys)["week"] == "2026-W47"
+    assert (
+        (channel / "analytics" / "review-2026-W47.md")
+        .read_text(encoding="utf-8")
+        .startswith("# Weekly review 2026-W47")
+    )
+
+
+def test_bad_video_id_in_a_record_is_skipped(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    publish_video(channel, "2026-11-01-old", "../../etc", "2026-11-02T15:00:00Z", "long")
+    monkeypatch.setattr(showrunner, "analytics_client", lambda channel_md: FakeAnalytics())
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+
+    run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel))
+
+    assert output(capsys)["skipped"] == [
+        {"video_id": "../../etc", "reason": "not a YouTube video id"}
+    ]
+
+
+def write_retention(channel, video_id, steep_at=None):
+    retention = channel / "analytics" / "retention"
+    retention.mkdir(parents=True, exist_ok=True)
+    lines = ["elapsedVideoTimeRatio,audienceWatchRatio,relativeRetentionPerformance"]
+    rows = retention_rows(steep_at)
+    lines += [f"{r['elapsedVideoTimeRatio']},{r['audienceWatchRatio']},0.5" for r in rows]
+    (retention / f"{video_id}.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def dropoffs(capsys, channel, week):
+    assert run(capsys, "analyze", "dropoffs", "--week", week, "--start", str(channel)) == 0
+    return output(capsys)
+
+
+def four_curves(channel):
+    for number, video_id in enumerate(["vidbase0001", "vidbase0002", "vidbase0003", LONG]):
+        publish_video(
+            channel,
+            f"2026-11-0{number + 1}-v",
+            video_id,
+            f"2026-11-0{number + 1}T15:00:00Z",
+            "long",
+        )
+        write_retention(channel, video_id, 0.3 if video_id == LONG else None)
+
+
+def test_rerunning_dropoffs_keeps_filled_labels(workspace, capsys):
+    channel = channel_dir(workspace)
+    four_curves(channel)
+    dropoffs(capsys, channel, "2026-W48")
+    report = channel / "analytics" / "dropoffs-2026-W48.md"
+    report.write_text(
+        report.read_text(encoding="utf-8").replace("  label:", "  label: slow setup"),
+        encoding="utf-8",
+    )
+
+    assert dropoffs(capsys, channel, "2026-W48")["videos"] == 0
+    assert "label: slow setup" in report.read_text(encoding="utf-8")
+    run(capsys, "analyze", "review", "--week", "2026-W48", "--start", str(channel))
+    assert output(capsys)["drop_labels"] == {"slow setup": [LONG]}
+
+
+def test_video_waiting_for_a_baseline_is_analysed_later(workspace, capsys):
+    channel = channel_dir(workspace)
+    publish_video(channel, "2026-11-04-v", LONG, "2026-11-04T15:00:00Z", "long")
+    write_retention(channel, LONG, 0.3)
+
+    assert dropoffs(capsys, channel, "2026-W47")["waiting"] == [
+        {"video_id": LONG, "reason": "fewer than 3 other long videos with a curve"}
+    ]
+    assert "## " not in (channel / "analytics" / "dropoffs-2026-W47.md").read_text(encoding="utf-8")
+
+    for number, video_id in enumerate(["vidbase0001", "vidbase0002", "vidbase0003"]):
+        publish_video(
+            channel,
+            f"2026-11-0{number + 1}-v",
+            video_id,
+            f"2026-11-0{number + 1}T15:00:00Z",
+            "long",
+        )
+        write_retention(channel, video_id)
+    result = dropoffs(capsys, channel, "2026-W48")
+
+    assert result["videos"] == 4
+    assert "- 0:30 beat 2" in (channel / "analytics" / "dropoffs-2026-W48.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_unreadable_measure_waits(workspace, capsys):
+    channel = channel_dir(workspace)
+    four_curves(channel)
+    (channel / "renders" / "2026-11-04-v" / "measure.json").write_text("{oops", encoding="utf-8")
+
+    waiting = dropoffs(capsys, channel, "2026-W48")["waiting"]
+
+    assert {"video_id": LONG, "reason": "no readable duration in measure.json"} in waiting
+
+
+def test_drops_use_the_rendered_beat_timing(workspace, capsys):
+    import wave
+
+    channel = channel_dir(workspace)
+    four_curves(channel)
+    audio = channel / "renders" / "2026-11-04-v" / "audio"
+    audio.mkdir(parents=True)
+    for index, seconds in ((1, 35), (2, 40)):
+        with wave.open(str(audio / f"beat-{index}.wav"), "wb") as file:
+            file.setnchannels(1)
+            file.setsampwidth(2)
+            file.setframerate(8000)
+            file.writeframes(b"\0\0" * 8000 * seconds)
+
+    dropoffs(capsys, channel, "2026-W48")
+
+    assert "- 0:30 beat 1 “Hook”" in (channel / "analytics" / "dropoffs-2026-W48.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_empty_curve_is_not_cached(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    publish_video(channel, "2026-11-01-old", LONG, "2026-11-02T15:00:00Z", "long")
+    fake = FakeAnalytics()
+    fake.retention_curve = lambda video_id: fake.curves.append(video_id) or []
+    monkeypatch.setattr(showrunner, "analytics_client", lambda channel_md: fake)
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+
+    run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel))
+    assert {"video_id": LONG, "reason": "no retention data yet"} in output(capsys)["skipped"]
+    run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel))
+
+    assert fake.curves == [LONG, LONG]
+    assert not (channel / "analytics" / "retention" / f"{LONG}.csv").exists()
+
+
+def test_record_without_idea_is_skipped(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    (channel / "published").mkdir(exist_ok=True)
+    (channel / "published" / "x.yaml").write_text(
+        "platform: youtube\nstatus: published\nvideo_id: vidlong0001\ngo_live_at: 2026-11-02T15:00:00Z\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(showrunner, "analytics_client", lambda channel_md: FakeAnalytics())
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+
+    assert run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel)) == 0
+    assert output(capsys)["skipped"] == [
+        {"video_id": LONG, "reason": "no idea id in its publish record"}
+    ]
+
+
+def test_default_week_is_last_iso_week(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    monkeypatch.setattr(showrunner, "analytics_client", lambda channel_md: FakeAnalytics())
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2027, 1, 4, 9, tzinfo=UTC))
+
+    run(capsys, "analyze", "pull", "--start", str(channel))
+
+    assert output(capsys)["file"].endswith("youtube-2026-W53.json")
+
+
+def test_dropoffs_on_tiktok_points_to_studio(workspace, capsys, monkeypatch):
+    monkeypatch.setattr(showrunner, "load_channel_profile", lambda path: {"platform": "tiktok"})
+
+    assert (
+        run(
+            capsys,
+            "analyze",
+            "dropoffs",
+            "--week",
+            "2026-W47",
+            "--start",
+            str(channel_dir(workspace)),
+        )
+        == 2
+    )
+    assert "TikTok Studio" in output(capsys)["error"]

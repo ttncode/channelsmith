@@ -100,3 +100,17 @@ def test_hook_scripts_named_in_hooks_json_exist():
     hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     for script in PLUGIN_PATH.findall(json.dumps(hooks)):
         assert (ROOT / script).is_file(), script
+
+
+def test_analyze_skill_and_report_route():
+    skill = (ROOT / "skills" / "analyze" / "SKILL.md").read_text(encoding="utf-8")
+    command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
+    assert "analyze pull" in skill and "analyze dropoffs" in skill and "analyze review" in skill
+    assert "videos-<week>.csv" in skill
+    assert "| `report` | Use the `analyze` skill" in command
+
+
+def test_design_resolves_open_questions_3_and_10():
+    design = (ROOT / "docs" / "design.md").read_text(encoding="utf-8")
+    assert "| 3 | **Resolved 2026-11-25:**" in design
+    assert "| 10 | **Resolved 2026-11-25:**" in design

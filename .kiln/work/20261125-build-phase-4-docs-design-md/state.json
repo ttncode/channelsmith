@@ -1,0 +1,331 @@
+{
+  "schema_version": 1,
+  "id": "20261125-build-phase-4-docs-design-md",
+  "status": "reviewed",
+  "session_id": "99b9cc72-aa10-4356-abf6-36a18ec66354",
+  "path": "bounded",
+  "type": "feat",
+  "auto": false,
+  "stage": "VERIFY",
+  "step": null,
+  "gates": {
+    "plan": {
+      "decision": "approved",
+      "artifact_sha": "d2b4bc1c0b706e2fc55f9522f8b3b81e5c9eb47ea79336ca10fdaf9e4ae1c063",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-25T11:20:38.638Z"
+    },
+    "review": {
+      "decision": "approved",
+      "artifact_sha": "973e8330f2cb04cde6a195d227216f18ebaabc00e84a6f9f1b1290f4b37d87b6",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-25T11:37:50.401Z"
+    }
+  },
+  "predicted": [],
+  "base": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48",
+  "last_verified": "56ae023fe2952610a90885cb9c96154b1d4c1e67",
+  "dirty_at_open": [],
+  "verify": [
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 48,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "fa119541fddf364ee96a2d35b6c46d41129fb30c"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 4939,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "fa119541fddf364ee96a2d35b6c46d41129fb30c"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 74,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "ea09bbde7c4df1238e4e18f38b20864acae92bf4"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5108,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "ea09bbde7c4df1238e4e18f38b20864acae92bf4"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 47,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "1342b4f74089814cff84ad93755c6dbf5568a588"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 4657,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "1342b4f74089814cff84ad93755c6dbf5568a588"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 49,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "4bf74ffe862986d17e93586389e8977ef1484514"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 4778,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "4bf74ffe862986d17e93586389e8977ef1484514"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 47,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "bc9bfb513be3e928965cda2ed1994df7935ce7ef"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5161,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "bc9bfb513be3e928965cda2ed1994df7935ce7ef"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 51,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "5742683ffa0a359d4d5816c3799ecdfe7d90a63c"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5194,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "5742683ffa0a359d4d5816c3799ecdfe7d90a63c"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 57,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "888bfb1fc945f04a305599640ed34855046b8730"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5357,
+      "range": "ef4224ecccd16d1ef64730b554bfc2c6cdf02a48..56ae023fe2952610a90885cb9c96154b1d4c1e67",
+      "phase": "full",
+      "tree": "888bfb1fc945f04a305599640ed34855046b8730"
+    }
+  ],
+  "pass": 1,
+  "carry_over": [],
+  "displaced": [],
+  "rules": [
+    {
+      "stage": "review",
+      "files": []
+    }
+  ],
+  "knowledge": [
+    {
+      "tier": 0,
+      "terms": [
+        "analytics",
+        "retention",
+        "measure",
+        "published",
+        "outlier"
+      ],
+      "files": [
+        "docs/design.md",
+        "scripts/showrunner.py",
+        "tests/test_cli.py",
+        "scripts/retention.py",
+        "skills/research-competitors/SKILL.md",
+        "tests/test_retention.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_cocoa_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/matlab.py",
+        "scripts/benchmark.py",
+        "scripts/metrics.py",
+        "scripts/qc_pacing.py",
+        "scripts/transcripts.py",
+        "scripts/workspace.py",
+        "skills/qc/SKILL.md",
+        "skills/script/SKILL.md",
+        "tests/test_metrics.py",
+        ".claude-plugin/plugin.json",
+        ".venv/lib/python3.14/site-packages/_pytest/legacypath.py",
+        ".venv/lib/python3.14/site-packages/_pytest/timing.py",
+        ".venv/lib/python3.14/site-packages/_pytest/tmpdir.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_googlesql_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_lilypond_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_openedge_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_qlik_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_stata_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/dax.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/dotnet.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/freefem.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/idl.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/igor.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/macaulay2.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/pascal.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/shell.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/sql.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/verification.py",
+        "providers/manual.py",
+        "providers/yt_official.py",
+        "scripts/approval_queue.py",
+        "scripts/channel_profile.py",
+        "scripts/measure_render.py",
+        "scripts/produce.py",
+        "scripts/publish.py",
+        "scripts/published.py",
+        "scripts/script_features.py",
+        "scripts/script_lint.py",
+        "scripts/snapshot.py",
+        "scripts/speech.py",
+        "skills/channel-launch/SKILL.md",
+        "skills/channel-profile/SKILL.md",
+        "skills/ideate-plan/SKILL.md",
+        "skills/package/SKILL.md",
+        "skills/produce/SKILL.md",
+        "skills/publish/SKILL.md",
+        "skills/research-trends/SKILL.md",
+        "templates/brand.md",
+        "templates/niche.md",
+        "tests/test_approval_queue.py",
+        "tests/test_benchmark.py",
+        "tests/test_channel_profile.py",
+        "tests/test_measure_render.py",
+        "tests/test_produce.py",
+        "tests/test_publish.py",
+        "tests/test_qc_pacing.py",
+        "tests/test_script_lint.py",
+        "tests/test_snapshot.py",
+        "tests/test_speech.py",
+        "tests/test_yt_official.py"
+      ]
+    }
+  ],
+  "practices": [
+    {
+      "stage": "investigate",
+      "ids": []
+    },
+    {
+      "stage": "plan",
+      "ids": [
+        "planning-and-task-breakdown",
+        "observability-and-instrumentation",
+        "threat-model"
+      ]
+    },
+    {
+      "stage": "implement",
+      "ids": [
+        "incremental-implementation",
+        "test-driven-development",
+        "doubt-driven-development",
+        "ci-cd-and-automation"
+      ]
+    },
+    {
+      "stage": "review",
+      "ids": [
+        "reviewer",
+        "blind-hunter",
+        "edge-case-hunter",
+        "verification-gap",
+        "intent-alignment",
+        "code-review-specialist",
+        "security-auditor",
+        "test-engineer"
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "task/0",
+      "commits": {
+        ".": "d828ea571dac6f28f12e5d3b265a8f746fd4891f"
+      },
+      "at": "2026-11-25T11:20:38.676Z"
+    },
+    {
+      "name": "task/1",
+      "commits": {
+        ".": "a2e14979ba6a9f9146351fb050967e74e9311e39"
+      },
+      "at": "2026-11-25T11:22:00.166Z"
+    },
+    {
+      "name": "task/2",
+      "commits": {
+        ".": "f9512b10e4f1ff731b8db0e5e43e99a017a26673"
+      },
+      "at": "2026-11-25T11:23:08.731Z"
+    },
+    {
+      "name": "task/3",
+      "commits": {
+        ".": "5bb0747521d13d24500e81298fdeb65886c5db7c"
+      },
+      "at": "2026-11-25T11:23:41.864Z"
+    },
+    {
+      "name": "task/4",
+      "commits": {
+        ".": "599fafead34268b00218b1f41f294c9540a96af8"
+      },
+      "at": "2026-11-25T11:25:38.551Z"
+    },
+    {
+      "name": "task/5",
+      "commits": {
+        ".": "d0dd0b3352ace8bbaaf90a26d00ea5b827be7974"
+      },
+      "at": "2026-11-25T11:28:10.646Z"
+    }
+  ],
+  "baseline": null,
+  "checklist": []
+}
