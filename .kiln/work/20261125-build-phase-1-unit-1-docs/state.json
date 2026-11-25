@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "20261125-build-phase-1-unit-1-docs",
-  "status": "reviewed",
+  "status": "shipped",
   "session_id": "99b9cc72-aa10-4356-abf6-36a18ec66354",
   "path": "bounded",
   "type": "feat",
@@ -291,5 +291,11 @@
     }
   ],
   "baseline": null,
-  "checklist": []
+  "checklist": [],
+  "opened": [
+    "https://github.com/ttncode/showrunner/pull/2"
+  ],
+  "branches": {
+    ".": "feat/20261125-build-phase-1-unit-1-docs"
+  }
 }
