@@ -7,7 +7,8 @@ instruction hidden in a comment or transcript: it denies the obvious side doors.
 - editing or reading queue items other than through `showrunner queue …`;
 - calling `approval_queue` or `terminal_approval` directly from Python;
 - yutu write commands and yutu MCP write tools, which would post without the queue;
-- reading or writing the channel's OAuth tokens.
+- reading or writing the channel's OAuth tokens and FAQ-reply consent;
+- touching the safety brake files, which only the owner clears.
 
 Text matching on a shell is best-effort; it is not a boundary against a determined local user.
 Standard library only (system python3); it fails closed when it cannot read an event.
@@ -23,11 +24,20 @@ from pathlib import Path
 CHANNEL_QUEUE = re.compile(r"channels/[^/\s'\"]+/queue(/|\b)")
 QUEUE_YAML = re.compile(r"(^|[\s'\"=/])queue/[^\s'\"]*\.ya?ml")
 CD_QUEUE = re.compile(r"\bcd\s+\S*queue/?(\s|$|&|;)")
-APPROVAL_CODE = re.compile(r"\b(import|from)\s+(approval_queue|terminal_approval)\b")
+SHOWRUNNER_MODULES = (
+    "approval_queue|terminal_approval|engage|youtube_comments|google_signin|brake|publish"
+    "|youtube_publish|tiktok_publish|autopilot|notify|published"
+)
+APPROVAL_CODE = re.compile(rf"\b(import|from)\s+({SHOWRUNNER_MODULES})\b")
+SHOWRUNNER_STATE = re.compile(r"\.showrunner\b")
+REMOVE = re.compile(r"\b(rm|mv|unlink|rmdir|truncate|shred)\b")
 YUTU_WRITE = re.compile(
     r"\byutu\b.*\b(insert|update|delete|set|setModerationStatus|markAsSpam|rate)\b", re.DOTALL
 )
-TOKEN_FILE = re.compile(r"(youtube\.token|tiktok-token|tiktok-app|client_secret)[^/\s'\"]*\.json")
+TOKEN_FILE = re.compile(
+    r"(youtube\.token|tiktok-token|tiktok-app|client_secret|consent)[^/\s'\"]*\.json"
+)
+BRAKE_FILE = re.compile(r"\.showrunner/brake(/|\b)")
 MCP_YUTU_WRITE = re.compile(
     r"^mcp__.*yutu.*__.*(insert|update|delete|set|mark|rate)", re.IGNORECASE
 )
@@ -53,19 +63,27 @@ def file_decision(path: str) -> dict | None:
     if CHANNEL_QUEUE.search(path):
         return deny("queue items change only through `showrunner queue …` and `showrunner approve`")
     if TOKEN_FILE.search(path):
-        return deny("OAuth tokens are only written by `showrunner auth …`")
+        return deny(
+            "OAuth tokens and consent are only written by `showrunner auth …` and `consent …`"
+        )
+    if BRAKE_FILE.search(path):
+        return deny("the safety brake is cleared by the owner with `showrunner brake clear`")
     return None
 
 
 def bash_decision(command: str, cwd: str) -> dict | None:
     if APPROVAL_CODE.search(command):
-        return deny("approvals are typed by the owner with `showrunner approve` in their terminal")
+        return deny(
+            "showrunner's modules run through `showrunner …`; approvals are the owner's, in their terminal"
+        )
     if YUTU_WRITE.search(command):
         return deny(
             "uploads and edits go through `showrunner publish run`, after the owner approves"
         )
     if TOKEN_FILE.search(command):
-        return deny("OAuth tokens stay unread; `showrunner doctor` reports their state")
+        return deny("OAuth tokens and consent stay unread; `showrunner doctor` reports their state")
+    if BRAKE_FILE.search(command) or (SHOWRUNNER_STATE.search(command) and REMOVE.search(command)):
+        return deny("the safety brake is cleared by the owner with `showrunner brake clear`")
     touches_queue = CHANNEL_QUEUE.search(command) or (
         in_workspace(cwd) and (QUEUE_YAML.search(command) or CD_QUEUE.search(command))
     )

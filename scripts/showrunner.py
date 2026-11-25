@@ -18,25 +18,41 @@ if str(PLUGIN_ROOT) not in sys.path:
     sys.path.insert(1, str(PLUGIN_ROOT))
 
 import approval_queue
+import autopilot
 import doctor
 import ideas
 import publish
 import yaml
 from analyze import IDEA_ID, pull_week, write_dropoffs
 from auth import mcp_config, record_auth, youtube_auth_argv
+from autopilot import early_passes_due, record_pass
 from benchmark import benchmark_bands, benchmark_features, write_benchmark
+from brake import brake_status, clear_brake, set_brake
 from channel_profile import credentials_dir, load_channel_profile
 from channel_status import channel_status
+from engage import (
+    apply_moderation,
+    faq_answers,
+    post_replies,
+    queue_faq,
+    queue_moderation,
+    queue_replies,
+    record_consent,
+    revoke_consent,
+)
 from metrics import cadence, outlier_scores, write_outliers_csv
+from notify import send_digest
 from package import chapters
 from produce import prepare_voice, produce_faceless
 from published import record_owner_post
 from qc_pacing import qc_report, write_qc_report
+from reply_lint import lint_replies
 from retention import purge_expired
 from review_check import validate_claims
 from script_features import script_features, write_features_csv
 from script_format import parse_script
 from script_lint import lint_script
+from select_replies import select_replies
 from snapshot import append_snapshots, parse_instant, read_snapshots, snapshot_path
 from speech import listen_report, write_wps_measured
 from terminal_approval import approve_interactively, open_terminal
@@ -44,7 +60,7 @@ from tiktok_publish import exchange_code
 from tools import ToolError, ffprobe_json
 from transcripts import fetch_youtube_transcript, import_transcript, read_references
 from trend_score import STAGES, fit_score, trend_stage
-from weekly_review import iso_week, weekly_review, write_review
+from weekly_review import iso_week, published_videos, weekly_review, write_review
 from workspace import (
     add_brand,
     add_channel,
@@ -54,6 +70,7 @@ from workspace import (
     use_channel,
 )
 from youtube_analytics import AnalyticsClient
+from youtube_comments import CommentsClient
 from youtube_publish import yutu_env
 
 from providers import ProviderError
@@ -72,10 +89,29 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = arguments.handler(arguments)
     except KNOWN_ERRORS as error:
+        brake_on_autopilot_error(arguments, error)
         print_json({"error": str(error)})
         return 2
     print_json(result)
     return 0
+
+
+def brake_on_autopilot_error(arguments, error: Exception) -> None:
+    """Under autopilot, a quota, token or tool error stops the channel (design §5.2)."""
+    if not os.environ.get(autopilot.AUTOPILOT_ENV) or not isinstance(
+        error, ProviderError | ToolError
+    ):
+        return
+    start = getattr(arguments, "start", None)
+    try:
+        channels = resolve_channels(start) if start else []
+        root = find_workspace(start.absolute()) if channels else None
+        for channel_md in channels:
+            set_brake(
+                root, load_channel_profile(channel_md)["id"], f"autopilot: {error}", now=utc_now()
+            )
+    except KNOWN_ERRORS:
+        return
 
 
 def print_json(value) -> None:
@@ -105,7 +141,57 @@ def build_parser() -> argparse.ArgumentParser:
     add_production_commands(commands)
     add_publish_commands(commands)
     add_analyze_commands(commands)
+    add_engage_commands(commands)
+    add_autopilot_commands(commands)
     return parser
+
+
+def add_engage_commands(commands) -> None:
+    engaging = commands.add_parser("engage").add_subparsers(required=True)
+    fetch = command(engaging, "fetch", run_engage_fetch)
+    fetch.add_argument("--days", type=int, default=7)
+    for name, handler in (("select", run_engage_select), ("lint", run_engage_lint)):
+        command(engaging, name, handler).add_argument("--file", type=Path, required=True)
+    queueing = command(engaging, "queue", run_engage_queue)
+    queueing.add_argument("--file", type=Path, required=True, help="the drafts")
+    queueing.add_argument(
+        "--comments", type=Path, required=True, help="the triaged comments file the drafts answer"
+    )
+    faq = command(engaging, "faq", run_engage_faq)
+    faq.add_argument("--question", required=True)
+    faq.add_argument("--answer", required=True)
+    faq.add_argument("--key", help="the question cluster, as triage writes it in `faq`")
+    command(engaging, "post", run_engage_post).add_argument("item", type=Path)
+    command(engaging, "moderation", run_engage_moderation).add_argument(
+        "--file", type=Path, required=True
+    )
+    command(engaging, "moderate", run_engage_moderate).add_argument("item", type=Path)
+    due = command(engaging, "due", run_engage_due)
+    due.add_argument("--exit-code", action="store_true", help="exit 2 when no early pass is due")
+    due.add_argument(
+        "--claim", action="store_true", help="mark the due passes as started, so each runs once"
+    )
+    done = command(engaging, "pass-done", run_engage_pass_done)
+    done.add_argument("video_id")
+    done.add_argument("name", choices=("early-45", "early-4h"))
+
+
+def add_autopilot_commands(commands) -> None:
+    consenting = commands.add_parser("consent").add_subparsers(required=True)
+    command(consenting, "faq-replies", run_consent_faq)
+    command(consenting, "revoke", run_consent_revoke)
+    braking = commands.add_parser("brake").add_subparsers(required=True)
+    command(braking, "status", run_brake_status)
+    command(braking, "set", run_brake_set).add_argument("--reason", required=True)
+    command(braking, "clear", run_brake_clear)
+    command(commands, "notify", run_notify).add_argument("--line", action="append", default=[])
+    piloting = commands.add_parser("autopilot").add_subparsers(required=True)
+    for name, handler in (
+        ("on", run_autopilot_on),
+        ("off", run_autopilot_off),
+        ("check", run_autopilot_check),
+    ):
+        command(piloting, name, handler)
 
 
 def add_analyze_commands(commands) -> None:
@@ -858,6 +944,241 @@ def run_analyze_review(arguments) -> dict:
     path = channel_md.parent / "analytics" / f"review-{week}.md"
     write_review(path, review)
     return {"file": str(path), **review}
+
+
+crontab_runner = autopilot.run_crontab
+
+
+def comments_client(channel_md: Path) -> CommentsClient:
+    profile = load_channel_profile(channel_md)
+    credentials = credentials_dir(profile["credentials"], channel_md.parent)
+    return CommentsClient(credentials, find_workspace(channel_md))
+
+
+def youtube_channel(channel_md: Path) -> None:
+    if load_channel_profile(channel_md)["platform"] != "youtube":
+        raise ValueError(
+            "TikTok has no comment API: paste the comments into comments/<date>.json and replies go to a paste sheet"
+        )
+
+
+def read_json_file(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def run_engage_fetch(arguments) -> dict:
+    """The last days' unanswered comments and the held ones, into `comments/<date>.json`."""
+    channel_md = single_channel(arguments.start)
+    youtube_channel(channel_md)
+    now = utc_now()
+    client = comments_client(channel_md)
+    channel_id = client.my_channel_id()
+    data = {
+        "fetched_at": now.isoformat(),
+        "comments": client.threads(channel_id, since=now - timedelta(days=arguments.days)),
+        "held": [
+            {**held, "held": status}
+            for status in ("heldForReview", "likelySpam")
+            for held in client.held(channel_id, status)
+        ],
+    }
+    path = channel_md.parent / "comments" / f"{now.date().isoformat()}.json"
+    data["comments"] = keep_triage(path, data["comments"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    return {"file": str(path), "comments": len(data["comments"]), "held": len(data["held"])}
+
+
+def keep_triage(path: Path, comments: list[dict]) -> list[dict]:
+    """A second fetch on the same day keeps the triage already written for a comment."""
+    earlier = (
+        {row["comment_id"]: row for row in read_json_file(path).get("comments", [])}
+        if path.is_file()
+        else {}
+    )
+    return [
+        {
+            **comment,
+            **{k: v for k, v in earlier.get(comment["comment_id"], {}).items() if k not in comment},
+        }
+        for comment in comments
+    ]
+
+
+def run_engage_select(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    profile = load_channel_profile(channel_md)
+    comments = read_json_file(arguments.file)["comments"]
+    live = {
+        str(record.get("video_id")): parse_instant(str(record["go_live_at"]))
+        for record in published_videos(channel_md.parent, profile["platform"], utc_now())
+    }
+    answered = {
+        str(item["payload"].get("key") or item["payload"]["question"])
+        for item in approval_queue.items(channel_md.parent, kind="faq", status="approved")
+    }
+    return select_replies(
+        comments, platform=profile["platform"], now=utc_now(), video_live_at=live, answered=answered
+    )
+
+
+def run_engage_lint(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    answers = frozenset(faq_answers(channel_md.parent))
+    return {"findings": lint_replies(read_json_file(arguments.file), faq_answers=answers)}
+
+
+def run_engage_queue(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    result = queue_replies(
+        channel_md, read_json_file(arguments.file), comments=arguments.comments, now=utc_now()
+    )
+    return {
+        "auto": str(result["auto"]) if result["auto"] else None,
+        "pending": str(result["pending"]) if result["pending"] else None,
+        "skipped": result["skipped"],
+    }
+
+
+def run_engage_faq(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    path = queue_faq(
+        channel_md,
+        question=arguments.question,
+        answer=arguments.answer,
+        key=arguments.key,
+        now=utc_now(),
+    )
+    return {"item": str(path)}
+
+
+def run_engage_post(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    platform = load_channel_profile(channel_md)["platform"]
+    client = comments_client(channel_md) if platform == "youtube" else None
+    return post_replies(channel_md, arguments.item, client=client, now=utc_now())
+
+
+def run_engage_moderation(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    youtube_channel(channel_md)
+    return {
+        "item": str(queue_moderation(channel_md, read_json_file(arguments.file), now=utc_now()))
+    }
+
+
+def run_engage_moderate(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    youtube_channel(channel_md)
+    return apply_moderation(
+        channel_md, arguments.item, client=comments_client(channel_md), now=utc_now()
+    )
+
+
+def run_engage_due(arguments) -> dict:
+    """Early comment passes due now across the channels `--start` resolves to."""
+    now = utc_now()
+    due = [
+        {"channel": str(channel_md), **entry}
+        for channel_md in queue_channels(arguments.start, everything=True)
+        for entry in early_passes_due(channel_md.parent, now=now)
+    ]
+    if arguments.exit_code and not due:
+        raise LookupError("no early comment pass is due")
+    if arguments.claim:
+        for entry in due:
+            record_pass(Path(entry["channel"]).parent, entry["video_id"], entry["pass"], now=now)
+    return {"due": due}
+
+
+def run_engage_pass_done(arguments) -> dict:
+    record_pass(
+        single_channel(arguments.start).parent, arguments.video_id, arguments.name, now=utc_now()
+    )
+    return {"recorded": arguments.name}
+
+
+def run_consent_faq(arguments) -> dict:
+    """The owner's express consent to FAQ auto-replies, typed in their own terminal (§5.2)."""
+    credentials = channel_credentials(arguments.start)
+    with open_terminal() as tty:
+        return record_consent(credentials, tty=tty, now=utc_now())
+
+
+def run_consent_revoke(arguments) -> dict:
+    return revoke_consent(channel_credentials(arguments.start))
+
+
+def channel_ids(start: Path) -> tuple[Path, list[str]]:
+    root = find_workspace(start.absolute())
+    return root, [load_channel_profile(path)["id"] for path in resolve_channels(start)]
+
+
+def run_brake_status(arguments) -> dict:
+    root, ids = channel_ids(arguments.start)
+    return {"brakes": {channel_id: brake_status(root, channel_id) for channel_id in ids}}
+
+
+def run_brake_set(arguments) -> dict:
+    root, ids = channel_ids(arguments.start)
+    return {
+        "brakes": {
+            channel_id: set_brake(root, channel_id, arguments.reason, now=utc_now())
+            for channel_id in ids
+        }
+    }
+
+
+def run_brake_clear(arguments) -> dict:
+    root, ids = channel_ids(arguments.start)
+    cleared, kept = [], []
+    with open_terminal() as tty:
+        for channel_id in ids:
+            try:
+                clear_brake(root, channel_id, tty=tty)
+                cleared.append(channel_id)
+            except ValueError:
+                kept.append(channel_id)
+    return {"cleared": cleared, "still_braked": kept}
+
+
+def run_notify(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    profile = load_channel_profile(channel_md)
+    return send_digest(
+        profile, credentials_dir(profile["credentials"], channel_md.parent), arguments.line
+    )
+
+
+def run_autopilot_on(arguments) -> dict:
+    root = find_workspace(arguments.start.absolute())
+    return autopilot.install(root, Path(__file__).resolve().parent.parent, runner=crontab_runner)
+
+
+def run_autopilot_off(arguments) -> dict:
+    return autopilot.remove(runner=crontab_runner)
+
+
+def run_autopilot_check(arguments) -> dict:
+    """Which channels may run unattended; exit 2 when the brake stops every one."""
+    root = find_workspace(arguments.start.absolute())
+    channels = queue_channels(arguments.start, everything=True)
+    braked, ready = {}, []
+    for channel_md in channels:
+        channel_id = load_channel_profile(channel_md)["id"]
+        status = brake_status(root, channel_id)
+        if status:
+            braked[channel_id] = status
+        else:
+            ready.append(channel_id)
+    if not channels:
+        raise LookupError(f"no channel under {root} for autopilot to run")
+    if not ready:
+        raise ValueError(
+            "the safety brake stops every channel: "
+            + "; ".join(f"{key}: {value['reason']}" for key, value in braked.items())
+        )
+    return {"ready": ready, "braked": braked}
 
 
 if __name__ == "__main__":
