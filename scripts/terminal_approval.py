@@ -5,6 +5,7 @@ owner, running `showrunner approve` in a terminal, can answer here. Every decisi
 with `confirmed_by: terminal`, and `publish` posts nothing else.
 """
 
+import io
 import re
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +24,10 @@ SKIP = {"s", "skip", "later", ""}
 def open_terminal() -> TextIO:
     """The owner's terminal. Raises ValueError when there is none (the agent's shell)."""
     try:
-        return open("/dev/tty", "r+", encoding="utf-8")
+        # Text mode "r+" raises "not seekable" on a terminal; unbuffered binary does not.
+        return io.TextIOWrapper(
+            open("/dev/tty", "r+b", buffering=0), encoding="utf-8", write_through=True
+        )
     except OSError:
         raise ValueError(
             "this needs the owner, in your own terminal: run "

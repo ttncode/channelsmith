@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "id": "20261125-fix-showrunner-approve-fails-owner-s",
+  "status": "reviewed",
+  "session_id": "99b9cc72-aa10-4356-abf6-36a18ec66354",
+  "path": "bounded",
+  "type": "fix",
+  "auto": true,
+  "stage": "VERIFY",
+  "step": {
+    "task": 1,
+    "of": 1
+  },
+  "gates": {
+    "plan": {
+      "decision": "approved",
+      "artifact_sha": "0329d3f485506f5d745fe978bc86e9601e4475f5a4744cbfe8826bdeb55f8a97",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-25T15:24:43.989Z"
+    },
+    "review": {
+      "decision": "approved",
+      "artifact_sha": "fe0c09f037c4ba0b573d71834d76ab770eaeb44d280ec71ae291726903de9228",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-25T15:27:35.790Z"
+    }
+  },
+  "predicted": [
+    {
+      "path": "scripts/terminal_approval.py"
+    },
+    {
+      "path": "tests/test_terminal_approval.py"
+    }
+  ],
+  "base": "1509abe27affcff78a791f1b768b40b12cd86771",
+  "last_verified": "1509abe27affcff78a791f1b768b40b12cd86771",
+  "dirty_at_open": [],
+  "verify": [
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 165,
+      "range": "1509abe27affcff78a791f1b768b40b12cd86771..1509abe27affcff78a791f1b768b40b12cd86771",
+      "phase": "full",
+      "tree": "1f53714a6a776317b4977e78fd0c2653b08eced5"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 9004,
+      "range": "1509abe27affcff78a791f1b768b40b12cd86771..1509abe27affcff78a791f1b768b40b12cd86771",
+      "phase": "full",
+      "tree": "1f53714a6a776317b4977e78fd0c2653b08eced5"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 51,
+      "range": "1509abe27affcff78a791f1b768b40b12cd86771..1509abe27affcff78a791f1b768b40b12cd86771",
+      "phase": "full",
+      "tree": "ad8cb22a99c17ed0b8c1b366a762ecad89a75916"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 8434,
+      "range": "1509abe27affcff78a791f1b768b40b12cd86771..1509abe27affcff78a791f1b768b40b12cd86771",
+      "phase": "full",
+      "tree": "ad8cb22a99c17ed0b8c1b366a762ecad89a75916"
+    }
+  ],
+  "pass": 1,
+  "carry_over": [],
+  "displaced": [],
+  "rules": [
+    {
+      "stage": "review",
+      "files": []
+    }
+  ],
+  "knowledge": [
+    {
+      "tier": 0,
+      "terms": [
+        "open_terminal",
+        "/dev/tty"
+      ],
+      "files": [
+        "scripts/terminal_approval.py",
+        "scripts/showrunner.py",
+        "tests/test_cli.py",
+        "tests/test_terminal_approval.py"
+      ]
+    }
+  ],
+  "practices": [
+    {
+      "stage": "investigate",
+      "ids": []
+    },
+    {
+      "stage": "plan",
+      "ids": [
+        "planning-and-task-breakdown",
+        "observability-and-instrumentation",
+        "threat-model"
+      ]
+    },
+    {
+      "stage": "review",
+      "ids": [
+        "reviewer",
+        "blind-hunter",
+        "edge-case-hunter",
+        "verification-gap",
+        "intent-alignment",
+        "code-review-specialist",
+        "security-auditor",
+        "test-engineer"
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "task/0",
+      "commits": {
+        ".": "1396b1b669e9a53c8cf3e4f51ec779452c65d79a"
+      },
+      "at": "2026-11-25T15:24:44.022Z"
+    },
+    {
+      "name": "task/1",
+      "commits": {
+        ".": "29bdbe5dea63dda65f66a4adaa0a2d28abc3d41f"
+      },
+      "at": "2026-11-25T15:25:37.396Z"
+    }
+  ],
+  "baseline": null,
+  "checklist": []
+}
