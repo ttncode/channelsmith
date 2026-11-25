@@ -1,0 +1,295 @@
+{
+  "schema_version": 1,
+  "id": "20261125-build-phase-1-unit-1-docs",
+  "status": "reviewed",
+  "session_id": "99b9cc72-aa10-4356-abf6-36a18ec66354",
+  "path": "bounded",
+  "type": "feat",
+  "auto": true,
+  "stage": "VERIFY",
+  "step": null,
+  "gates": {
+    "plan": {
+      "decision": "approved",
+      "artifact_sha": "3efa01acdfdd61dc5184e25e9666cb49ee30f4c08204fc8a75a923dbdc0b7096",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-25T08:59:22.637Z"
+    },
+    "review": {
+      "decision": "approved",
+      "artifact_sha": "3e1a3fe2b4fbcaaa0da858b0c5bffd77094f5729e7ad2af05cfe1c678f52a3cb",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-25T09:07:59.765Z"
+    }
+  },
+  "predicted": [
+    {
+      "path": "scripts/channel_profile.py"
+    },
+    {
+      "path": "scripts/workspace.py"
+    },
+    {
+      "path": "templates/brand.md"
+    },
+    {
+      "path": "pyproject.toml"
+    },
+    {
+      "path": "tests/test_channel_profile.py"
+    },
+    {
+      "path": "tests/test_workspace.py"
+    }
+  ],
+  "base": "9cd9b0adc552380795617e2597f83703f1f661f3",
+  "last_verified": "9cd9b0adc552380795617e2597f83703f1f661f3",
+  "dirty_at_open": [
+    ".bash_profile",
+    ".bashrc",
+    ".claude/",
+    ".gitconfig",
+    ".gitmodules",
+    ".idea",
+    ".mcp.json",
+    ".profile",
+    ".ripgreprc",
+    ".vscode",
+    ".zprofile",
+    ".zshrc"
+  ],
+  "verify": [
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 63,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "97a4226176e852d265ac3834b71f93b8e6b305ba"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 356,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "97a4226176e852d265ac3834b71f93b8e6b305ba"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 65,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "bbd780a3a484eddffda84638b85795d35365fa71"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 588,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "bbd780a3a484eddffda84638b85795d35365fa71"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 45,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "27f843c2467974b3575fa786339c8c1e83a56243"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 736,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "27f843c2467974b3575fa786339c8c1e83a56243"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 44,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "a28c790183260d5d4d825c63f03279d3a74631e0"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 956,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "a28c790183260d5d4d825c63f03279d3a74631e0"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 49,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "a28c790183260d5d4d825c63f03279d3a74631e0"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 647,
+      "range": "9cd9b0adc552380795617e2597f83703f1f661f3..9cd9b0adc552380795617e2597f83703f1f661f3",
+      "phase": "full",
+      "tree": "a28c790183260d5d4d825c63f03279d3a74631e0"
+    }
+  ],
+  "pass": 1,
+  "carry_over": [],
+  "displaced": [],
+  "rules": [
+    {
+      "stage": "plan",
+      "files": []
+    },
+    {
+      "stage": "review",
+      "files": []
+    }
+  ],
+  "knowledge": [
+    {
+      "tier": 0,
+      "terms": [
+        "channel.md",
+        "extends",
+        "brand.md",
+        "workspace"
+      ],
+      "files": [
+        "docs/design.md",
+        ".venv/lib/python3.14/site-packages/ruff-0.17.6.dist-info/sboms/ruff.cyclonedx.json",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_mapping.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_scilab_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/actionscript.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/basic.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/c_cpp.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/c_like.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/capnproto.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/carbon.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/codeql.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/dotnet.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/dsls.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/fortran.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/gdscript.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/haxe.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/hdl.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/javascript.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/jvm.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/lean.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/lisp.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/matlab.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/modeling.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/monte.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/ncl.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/ooc.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/parasail.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/phix.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/php.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/prolog.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/python.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/qvt.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/roboconf.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/scripting.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/slash.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/supercollider.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/tact.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/templates.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/webmisc.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/wgsl.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/x10.py"
+      ]
+    }
+  ],
+  "practices": [
+    {
+      "stage": "investigate",
+      "ids": []
+    },
+    {
+      "stage": "plan",
+      "ids": [
+        "planning-and-task-breakdown",
+        "api-and-interface-design",
+        "documentation-and-adrs",
+        "observability-and-instrumentation",
+        "threat-model",
+        "frontend-ui-engineering",
+        "accessibility-checklist"
+      ]
+    },
+    {
+      "stage": "implement",
+      "ids": [
+        "incremental-implementation",
+        "test-driven-development",
+        "source-driven-development",
+        "doubt-driven-development",
+        "browser-testing-with-devtools"
+      ]
+    },
+    {
+      "stage": "review",
+      "ids": [
+        "reviewer",
+        "blind-hunter",
+        "edge-case-hunter",
+        "verification-gap",
+        "intent-alignment",
+        "code-review-specialist",
+        "security-auditor",
+        "test-engineer"
+      ]
+    },
+    {
+      "stage": "ship",
+      "ids": [
+        "git-workflow-and-versioning",
+        "shipping-and-launch"
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "task/0",
+      "commits": {
+        ".": "29b54e344e82d1c7f0be94cc99a563ba74d532a4"
+      },
+      "at": "2026-11-25T08:59:22.724Z"
+    },
+    {
+      "name": "task/1",
+      "commits": {
+        ".": "6c5c162b31ab31f8798e73f0c4216b166c760cf6"
+      },
+      "at": "2026-11-25T09:01:22.844Z"
+    },
+    {
+      "name": "task/2",
+      "commits": {
+        ".": "f64bfc74bf8074b2713a2a2571a75dec98dd6346"
+      },
+      "at": "2026-11-25T09:02:40.201Z"
+    }
+  ],
+  "baseline": null,
+  "checklist": []
+}
