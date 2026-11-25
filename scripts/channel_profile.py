@@ -226,12 +226,16 @@ def check_local_measure(profile: dict) -> list[str]:
     return []
 
 
+def credentials_dir(credentials: str, channel_dir: Path) -> Path:
+    """The absolute credentials directory; a relative path is read from the channel directory."""
+    return (channel_dir.absolute() / Path(credentials).expanduser()).resolve()
+
+
 def check_credentials(profile: dict, channel_dir: Path, workspace: Path) -> list[str]:
     credentials = profile.get("credentials")
     if not isinstance(credentials, str):
         return [f"credentials must be a directory path, got {credentials!r}"]
 
-    resolved = (channel_dir / Path(credentials).expanduser()).resolve()
-    if resolved.is_relative_to(workspace.resolve()):
+    if credentials_dir(credentials, channel_dir).is_relative_to(workspace.resolve()):
         return [f"credentials must live outside the workspace (principle 7), got {credentials!r}"]
     return []

@@ -10,8 +10,11 @@ dev = ["pytest>=8", "ruff>=0.6"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["scripts"]
+pythonpath = ["scripts", "."]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.pyright]
+extraPaths = ["scripts", "."]
