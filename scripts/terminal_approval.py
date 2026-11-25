@@ -26,8 +26,9 @@ def open_terminal() -> TextIO:
         return open("/dev/tty", "r+", encoding="utf-8")
     except OSError:
         raise ValueError(
-            "approvals are typed by the owner in your own terminal: run "
-            '`uv run --project "<plugin>" python "<plugin>/scripts/showrunner.py" approve` there'
+            "this needs the owner, in your own terminal: run "
+            '`uv run --project "<plugin>" python "<plugin>/scripts/showrunner.py" <command>` there, '
+            "where <command> is `approve`, `consent faq-replies` or `brake clear`"
         ) from None
 
 
@@ -41,13 +42,28 @@ def approve_interactively(items: list[dict], *, tty: TextIO, now: datetime) -> l
 
 
 def show(tty: TextIO, number: int, total: int, item: dict) -> None:
-    lines = [
-        f"\n[{number}/{total}] {item['kind']}: {item['title']}",
-        str(item.get("body", "")).rstrip(),
-    ]
+    lines = [f"\n[{number}/{total}] {item['kind']}: {item['title']}", what_will_happen(item)]
     lines += [f"  {index}. {option}" for index, option in enumerate(item.get("options") or [], 1)]
     tty.write("\n".join(lines) + "\n")
     tty.flush()
+
+
+def what_will_happen(item: dict) -> str:
+    """For items that post a payload, the payload itself: what the owner approves is what posts."""
+    payload = item.get("payload") or {}
+    if item.get("kind") == "reply":
+        return "\n".join(
+            f"- on {reply.get('comment_id')} (video {reply.get('video_id')}):\n  > {reply.get('quote', '')}\n  reply: {reply['text']}"
+            for reply in payload.get("replies", [])
+        )
+    if item.get("kind") == "faq":
+        return f"Q: {payload.get('question')}\nA (may be auto-replied word for word): {payload.get('answer')}"
+    if item.get("kind") == "moderation":
+        return "\n".join(
+            f"- {s['status']}: {s['comment_id']} {s.get('text', '')}"
+            for s in payload.get("suggestions", [])
+        )
+    return str(item.get("body", "")).rstrip()
 
 
 def ask(tty: TextIO, item: dict, now: datetime) -> dict:

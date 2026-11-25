@@ -370,3 +370,16 @@ def test_owner_post_refused_for_youtube(tmp_path, home):
 
     with pytest.raises(ValueError, match="packaged or inboxed"):
         record_owner_post(channel_md.parent, IDEA, url="u", video_id="9", now=NOW)
+
+
+def test_braked_channel_publishes_nothing(tmp_path, home):
+    from brake import set_brake
+    from workspace import find_workspace
+
+    channel_md = make_ready(tmp_path, publish="never")
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    approve(item_path)
+    set_brake(find_workspace(channel_md), "youtube-acme", "token error", now=NOW)
+
+    with pytest.raises(ValueError, match="brake"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)

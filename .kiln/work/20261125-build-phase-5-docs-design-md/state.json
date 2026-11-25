@@ -1,0 +1,287 @@
+{
+  "schema_version": 1,
+  "id": "20261125-build-phase-5-docs-design-md",
+  "status": "reviewed",
+  "session_id": "99b9cc72-aa10-4356-abf6-36a18ec66354",
+  "path": "bounded",
+  "type": "feat",
+  "auto": false,
+  "stage": "VERIFY",
+  "step": null,
+  "gates": {
+    "plan": {
+      "decision": "approved",
+      "artifact_sha": "c6b443d6219cc74415dadbe2a4f0fa776050660103d6636efb1f2f3a621728a0",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-25T11:40:32.797Z"
+    },
+    "review": {
+      "decision": "approved",
+      "artifact_sha": "ab36e9f5c45c2051e40390807e8912d5072cd53e1327e50d8ee75548e7fb4f86",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-25T12:04:25.573Z"
+    }
+  },
+  "predicted": [
+    {
+      "path": "scripts/google_signin.py"
+    }
+  ],
+  "base": "b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+  "last_verified": "b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+  "dirty_at_open": [],
+  "verify": [
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 49,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "888bfb1fc945f04a305599640ed34855046b8730"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5215,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "888bfb1fc945f04a305599640ed34855046b8730"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 50,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "1ca84ff423da4edea608a354abdbe38d6411a998"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5208,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "1ca84ff423da4edea608a354abdbe38d6411a998"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 49,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "4ee0b03b7b8f161274345ec4bdb5eabfbe63a0d5"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5160,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "4ee0b03b7b8f161274345ec4bdb5eabfbe63a0d5"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 48,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "698d04d6d504a4439a5a4192af534049beb8f524"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5227,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "698d04d6d504a4439a5a4192af534049beb8f524"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 54,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "9756584cf52bba7c6d28049a0519875acbaaed82"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5548,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "9756584cf52bba7c6d28049a0519875acbaaed82"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 49,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "5f4e0c8a11a1cb36e0c9b773d44a88ffea4f4110"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5483,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "5f4e0c8a11a1cb36e0c9b773d44a88ffea4f4110"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 54,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "d2b90459094c266924e4b9e3f0d3a2e6e839eded"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 5729,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "d2b90459094c266924e4b9e3f0d3a2e6e839eded"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 50,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "c4f52a85cd1b48fd8c24e5553d83104a9a3ec46d"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 6445,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "c4f52a85cd1b48fd8c24e5553d83104a9a3ec46d"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 66,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "1f53714a6a776317b4977e78fd0c2653b08eced5"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 6779,
+      "range": "b7bfda17088d1a5436fb2df928de6890a7dc88a9..b7bfda17088d1a5436fb2df928de6890a7dc88a9",
+      "phase": "full",
+      "tree": "1f53714a6a776317b4977e78fd0c2653b08eced5"
+    }
+  ],
+  "pass": 1,
+  "carry_over": [],
+  "displaced": [],
+  "rules": [],
+  "knowledge": [],
+  "practices": [
+    {
+      "stage": "plan",
+      "ids": [
+        "planning-and-task-breakdown",
+        "observability-and-instrumentation",
+        "threat-model"
+      ]
+    },
+    {
+      "stage": "review",
+      "ids": [
+        "reviewer",
+        "blind-hunter",
+        "edge-case-hunter",
+        "verification-gap",
+        "intent-alignment",
+        "code-review-specialist",
+        "security-auditor",
+        "test-engineer",
+        "performance"
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "task/0",
+      "commits": {
+        ".": "2f64cf22890c28b3f9d6bedcac946c9b9764b5eb"
+      },
+      "at": "2026-11-25T11:40:32.828Z"
+    },
+    {
+      "name": "task/1",
+      "commits": {
+        ".": "16d3c97aa450a9c3506b99b4a8ba62003182dd1a"
+      },
+      "at": "2026-11-25T11:42:14.565Z"
+    },
+    {
+      "name": "task/2",
+      "commits": {
+        ".": "0df37a1d5e9392b3df7cefba889f1bdad599e487"
+      },
+      "at": "2026-11-25T11:42:58.063Z"
+    },
+    {
+      "name": "task/3",
+      "commits": {
+        ".": "ce8e44c0e158aa5fef38684066fc3fe1f8a8eecc"
+      },
+      "at": "2026-11-25T11:43:55.829Z"
+    },
+    {
+      "name": "task/4",
+      "commits": {
+        ".": "353b98ed62bf51c82714b25b537f7a8bb32aee87"
+      },
+      "at": "2026-11-25T11:45:58.653Z"
+    },
+    {
+      "name": "task/5",
+      "commits": {
+        ".": "658e99c4d12a356a9b2a653a25033303935f3f96"
+      },
+      "at": "2026-11-25T11:46:44.772Z"
+    },
+    {
+      "name": "task/6",
+      "commits": {
+        ".": "122729222a5b2a4798ffdb58b44f346096af27db"
+      },
+      "at": "2026-11-25T11:47:39.012Z"
+    },
+    {
+      "name": "task/7",
+      "commits": {
+        ".": "78f936c15c90376291b602a9bc2b91b119d69852"
+      },
+      "at": "2026-11-25T11:50:57.293Z"
+    }
+  ],
+  "baseline": null
+}

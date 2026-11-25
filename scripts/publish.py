@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 import approval_queue
+from brake import ensure_not_braked
 from channel_profile import credentials_dir, load_channel_profile
 from package import read_package
 from published import record_publication
@@ -182,6 +183,7 @@ def run_publish(
     """
     channel_dir = channel_md.parent
     profile = load_channel_profile(channel_md)
+    ensure_not_braked(find_workspace(channel_md), profile["id"])
     item = {**approval_queue.read_item(item_path), "path": str(item_path)}
     if item.get("status") in approval_queue.OUTCOMES:
         raise ValueError(f"{item_path} is already {item['status']}")

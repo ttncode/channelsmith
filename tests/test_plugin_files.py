@@ -114,3 +114,13 @@ def test_design_resolves_open_questions_3_and_10():
     design = (ROOT / "docs" / "design.md").read_text(encoding="utf-8")
     assert "| 3 | **Resolved 2026-11-25:**" in design
     assert "| 10 | **Resolved 2026-11-25:**" in design
+
+
+def test_engage_and_autopilot_skills_and_routes():
+    command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
+    engage = (ROOT / "skills" / "engage" / "SKILL.md").read_text(encoding="utf-8")
+    autopilot = (ROOT / "skills" / "autopilot" / "SKILL.md").read_text(encoding="utf-8")
+    assert "reply-rules.md" in engage and "engage select" in engage and "engage post" in engage
+    assert "brake set" in autopilot and "notify" in autopilot
+    for route in ("`engage`", "`autopilot on\\|off`", "`daily`", "`early`", "`weekly`"):
+        assert f"| {route} |" in command

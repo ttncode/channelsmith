@@ -217,7 +217,7 @@ Step commands: `launch`, `research`, `trends`, `plan`, `make`, `publish`, `engag
 | After batch approval | YouTube uploads with scheduled `publishAt` times. TikTok videos are sent to the inbox if inbox mode works, otherwise packaged. |
 | Monthly | Competitor re-discovery and re-tuning of the trend weights |
 
-Each job notifies the owner only when something needs them, via Slack DM or ntfy, in one digest message per run.
+Each job notifies the owner only when something needs them, via a Slack incoming webhook (to a channel the owner picks; webhooks cannot DM) or ntfy, in one digest message per run.
 
 ### 5.2 Auto-approve rules
 
@@ -561,7 +561,7 @@ The target is replies that sound like a real person, answer questions and make c
 
    `engage` reads YouTube's `heldForReview` and `likelySpam` lists and suggests approve or reject for each comment. On the owner's yes, it calls `comments.setModerationStatus` (50 units). yutu's `markAsSpam` is not used, because that method is no longer in the API.
 2. **Fetch.**
-   - YouTube: `commentThreads.list` with `order=relevance`, covering the last 7 days, minus the comments that already have a reply from the channel.
+   - YouTube: `commentThreads.list` with `order=time`, covering the last 7 days, minus the channel's own comments and the threads it already replied to (a thread with more replies than the list embeds counts as replied). `select_replies.py` does the ranking.
    - TikTok: the owner pastes the comments, or the provider fetches them read-only.
 3. **Triage.** The output is `comments/YYYY-MM-DD.md`.
    - Each comment gets one category: `question`, `critique`, `correction`, `request`, `story`, `praise-generic`, `praise-specific`, `lead`, `spam`, `abuse`, `sensitive` or `injection`.
@@ -575,7 +575,7 @@ The target is replies that sound like a real person, answer questions and make c
 
    Leads always go to the owner. The default caps are 15 replies a day per YouTube channel (750 units) and 10 per TikTok channel, since those are pasted by hand. Below the cap, every comment that passes selection gets a reply, which at launch means nearly all of them.
 
-   Generic praise and emoji-only comments get a heart. Trolls get no reply, and abuse is hidden. Near-duplicates of a question already answered get a heart, and the pinned comment answers them.
+   Generic praise and emoji-only comments get a heart. Trolls get no reply, and abuse is hidden. A repeat of a question earlier in the same batch gets a heart, and the pinned comment answers it; a question whose FAQ key has an owner-approved answer gets that answer word for word, which FAQ auto-approve (5.2) may post.
 5. **Draft.** Rules from `engage/reply-rules.md`, based on `linkedin-reply-handler`:
    - One or two sentences, usually under 200 characters.
    - Name one specific detail from the comment, and answer the question first.
@@ -640,7 +640,7 @@ The target is replies that sound like a real person, answer questions and make c
 | 8 | Whether an unaudited TikTok app can use inbox upload (`video.upload`) for a public account, and whether the draft's privacy is chosen in the app | Phase 3 | Package mode |
 | 9 | **Decided 2026-11-25:** competitor transcripts are fetched automatically (yt-dlp, then youtube-transcript-api or a provider), read-only and deleted after 30 days. Temporary video copies (local-measure) stay off. The owner accepted the terms risk of transcript fetching. | — | `providers.transcripts: manual` |
 | 10 | **Resolved 2026-11-25:** `audienceWatchRatio` can exceed 1 with rewatches and loops, `youtubeProduct` has no Shorts value, and "Stayed to watch" is not in the Analytics API. Drop-offs run on long videos only; Shorts are judged by `averageViewPercentage` and `engagedViews / views` as a stand-in for "Stayed to watch". | — | — |
-| 11 | Whether FAQ auto-approve meets the YouTube API policy's "specific and express consent" (III.E.3.d) | Phase 5 | Keep `replies: []` and approve every reply |
+| 11 | Whether FAQ auto-approve meets the YouTube API policy's "specific and express consent" (III.E.3.d). Built 2026-11-25 with the owner's consent typed in their terminal (`showrunner consent faq-replies`) and stored with its date; whether that suffices is still open | Phase 5 | Keep `replies: []` and approve every reply (the default) |
 
 **Standing risks:**
 

@@ -1372,3 +1372,225 @@ def test_dropoffs_on_tiktok_points_to_studio(workspace, capsys, monkeypatch):
         == 2
     )
     assert "TikTok Studio" in output(capsys)["error"]
+
+
+class FakeComments:
+    def __init__(self):
+        self.posted = []
+
+    def my_channel_id(self):
+        return "UCowner"
+
+    def threads(self, channel_id, *, since):
+        return [
+            {
+                "comment_id": "c1",
+                "video_id": LONG,
+                "author": "Ana",
+                "author_channel_id": "UCana",
+                "text": "How old are pines?",
+                "published_at": "2026-11-24T08:00:00Z",
+                "like_count": 1,
+            }
+        ]
+
+    def held(self, channel_id, status):
+        return []
+
+    def reply(self, parent_id, text):
+        self.posted.append((parent_id, text))
+        return "r1"
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return str(path)
+
+
+def test_engage_fetch_select_queue_post(workspace, capsys, monkeypatch):
+    import terminal_approval
+    from approval_queue import decide
+
+    channel = channel_dir(workspace)
+    fake = FakeComments()
+    monkeypatch.setattr(showrunner, "comments_client", lambda channel_md: fake)
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    start = ["--start", str(channel)]
+
+    run(capsys, "engage", "fetch", *start)
+    fetched = output(capsys)["file"]
+    data = json.loads(Path(fetched).read_text(encoding="utf-8"))
+    assert data["comments"][0]["comment_id"] == "c1"
+
+    data["comments"][0].update(category="question", action="reply")
+    write_json(Path(fetched), data)
+    run(capsys, "engage", "select", "--file", fetched, *start)
+    assert [c["comment_id"] for c in output(capsys)["reply"]] == ["c1"]
+
+    drafts = write_json(
+        channel / "comments" / "drafts.json",
+        [
+            {
+                "comment_id": "c1",
+                "video_id": LONG,
+                "quote": "How old are pines?",
+                "category": "question",
+                "text": "Some bristlecone pines pass 4,800 years.",
+            }
+        ],
+    )
+    run(capsys, "engage", "queue", "--file", drafts, "--comments", fetched, *start)
+    item = output(capsys)["pending"]
+    decide(
+        Path(item),
+        "approve",
+        answer="y",
+        confirmed_by=terminal_approval.CONFIRMED_BY,
+        now=datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    monkeypatch.setattr("engage.SPACING_SECONDS", 0)
+
+    assert run(capsys, "engage", "post", item, *start) == 0
+    assert output(capsys)["posted"] == [{"comment_id": "c1", "reply_id": "r1"}]
+    assert fake.posted == [("c1", "Some bristlecone pines pass 4,800 years.")]
+
+
+def test_engage_due_exit_code(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+
+    assert run(capsys, "engage", "due", "--exit-code", "--start", str(workspace)) == 2
+    capsys.readouterr()
+    publish_video(channel, "2026-11-25-v", LONG, "2026-11-25T08:10:00Z", "long")
+    assert run(capsys, "engage", "due", "--exit-code", "--start", str(workspace)) == 0
+    assert output(capsys)["due"][0]["pass"] == "early-45"
+
+
+def test_consent_needs_the_owners_terminal(workspace, capsys, monkeypatch):
+    import terminal_approval
+
+    def no_tty(*args, **kwargs):
+        raise OSError(6, "No such device or address")
+
+    monkeypatch.setattr(terminal_approval, "open", no_tty, raising=False)
+
+    assert run(capsys, "consent", "faq-replies", "--start", str(channel_dir(workspace))) == 2
+    assert "your own terminal" in output(capsys)["error"]
+
+
+def test_brake_stops_autopilot(workspace, capsys):
+    start = ["--start", str(channel_dir(workspace))]
+
+    assert run(capsys, "autopilot", "check", *start) == 0
+    capsys.readouterr()
+    run(capsys, "brake", "set", "--reason", "QC failed", *start)
+    capsys.readouterr()
+
+    assert run(capsys, "autopilot", "check", *start) == 2
+    assert "QC failed" in output(capsys)["error"]
+
+
+def test_autopilot_on_and_off(workspace, capsys, monkeypatch):
+    import autopilot
+
+    stored = {"text": ""}
+
+    def crontab(argv, input=None):
+        if argv == ["crontab", "-l"]:
+            return subprocess.CompletedProcess(argv, 0, stored["text"], "")
+        stored["text"] = input
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(showrunner, "crontab_runner", crontab)
+
+    assert run(capsys, "autopilot", "on", "--start", str(workspace)) == 0
+    assert autopilot.MARK_BEGIN in stored["text"]
+    run(capsys, "autopilot", "off", "--start", str(workspace))
+    assert stored["text"] == ""
+
+
+def test_notify_with_notify_none(workspace, capsys, monkeypatch):
+    monkeypatch.setattr(
+        showrunner,
+        "load_channel_profile",
+        lambda path: {
+            "id": "youtube-acme",
+            "notify": "none",
+            "credentials": "~/.config/showrunner/youtube-acme/",
+        },
+    )
+
+    assert (
+        run(capsys, "notify", "--line", "batch ready", "--start", str(channel_dir(workspace))) == 0
+    )
+    assert output(capsys) == {"sent": False, "via": None}
+
+
+def test_autopilot_check_with_no_channels(tmp_path, capsys):
+    from workspace import init_workspace
+
+    root = tmp_path / "empty"
+    init_workspace(root)
+
+    assert run(capsys, "autopilot", "check", "--start", str(root)) == 2
+
+
+def test_quota_error_under_autopilot_sets_the_brake(workspace, capsys, monkeypatch):
+    from brake import brake_status
+
+    from providers import ProviderError
+
+    def spent(channel_md):
+        raise ProviderError("YouTube Data API quota spent for today")
+
+    monkeypatch.setenv("SHOWRUNNER_AUTOPILOT", "1")
+    monkeypatch.setattr(showrunner, "comments_client", spent)
+
+    assert run(capsys, "engage", "fetch", "--start", str(channel_dir(workspace))) == 2
+    assert "quota" in brake_status(workspace, "youtube-acme")["reason"]
+
+
+def test_the_same_error_by_hand_sets_no_brake(workspace, capsys, monkeypatch):
+    from brake import brake_status
+
+    from providers import ProviderError
+
+    def spent(channel_md):
+        raise ProviderError("quota spent")
+
+    monkeypatch.delenv("SHOWRUNNER_AUTOPILOT", raising=False)
+    monkeypatch.setattr(showrunner, "comments_client", spent)
+
+    run(capsys, "engage", "fetch", "--start", str(channel_dir(workspace)))
+    assert brake_status(workspace, "youtube-acme") is None
+
+
+def test_due_claim_runs_each_pass_once(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    publish_video(channel, "2026-11-25-v", LONG, "2026-11-25T08:10:00Z", "long")
+
+    assert run(capsys, "engage", "due", "--exit-code", "--claim", "--start", str(workspace)) == 0
+    capsys.readouterr()
+    assert run(capsys, "engage", "due", "--exit-code", "--claim", "--start", str(workspace)) == 2
+
+
+def test_consent_revoke(workspace, capsys):
+    assert run(capsys, "consent", "revoke", "--start", str(channel_dir(workspace))) == 0
+    assert output(capsys) == {"faq_replies": None}
+
+
+def test_second_fetch_keeps_the_triage(workspace, capsys, monkeypatch):
+    channel = channel_dir(workspace)
+    monkeypatch.setattr(showrunner, "comments_client", lambda channel_md: FakeComments())
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    run(capsys, "engage", "fetch", "--start", str(channel))
+    path = Path(output(capsys)["file"])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["comments"][0].update(category="question", action="reply")
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    run(capsys, "engage", "fetch", "--start", str(channel))
+
+    assert json.loads(path.read_text(encoding="utf-8"))["comments"][0]["category"] == "question"

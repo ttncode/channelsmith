@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 from snapshot import format_instant
 
-KINDS = ("decision", "publish", "reply")
+KINDS = ("decision", "publish", "reply", "faq", "moderation")
 VERDICTS = {"approve": "approved", "reject": "rejected"}
 OUTCOMES = ("published", "packaged", "inboxed", "failed")
 SLUG_MAX_LENGTH = 60
@@ -106,8 +106,16 @@ def read_pending_item(item_path: Path) -> dict:
 
 
 def edit_item(item_path: Path, *, body: str) -> dict:
-    """Replace the body of a pending item (`/channel approve` `edit <n>`)."""
+    """Replace the body of a pending decision (`/channel approve` `edit <n>`).
+
+    Items that post a payload (publish, reply, faq, moderation) cannot be edited: the owner
+    approves what will post, so a change means rejecting the item and queueing a new one.
+    """
     item = read_pending_item(item_path)
+    if item.get("payload") is not None:
+        raise ValueError(
+            f"{item_path} posts its payload, not its body: reject it and queue a new one"
+        )
     item["body"] = body
     write_item(item_path, item)
     return item
@@ -194,3 +202,10 @@ def mark_posted(item_path: Path, *, url: str, now: datetime) -> dict:
     item.update(status="published", posted={"url": url, "at": format_instant(now)})
     write_item(item_path, item)
     return item
+
+
+def record_posted(item_path: Path, posted: list[dict]) -> None:
+    """Keep the replies already posted from an approved batch, so a re-run never posts them twice."""
+    item = read_item(item_path)
+    item["posted"] = posted
+    write_item(item_path, item)

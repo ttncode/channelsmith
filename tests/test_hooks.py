@@ -145,3 +145,27 @@ def test_hooks_json_wires_the_guard():
     assert list(hooks) == ["PreToolUse"]
     assert "approval_guard.py" in json.dumps(hooks["PreToolUse"])
     assert hooks["PreToolUse"][0]["matcher"] == "Bash|Write|Edit|MultiEdit|mcp__.*yutu.*"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/h/.config/showrunner/youtube-a/consent.json", "/w/.showrunner/brake/youtube-a.json"],
+)
+def test_consent_and_brake_files_are_the_owners(path):
+    assert denied({"tool_name": "Write", "tool_input": {"file_path": path}})
+    assert denied(bash(f"rm {path}"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c 'import engage; engage.record_consent(...)'",
+        "python3 -c 'from youtube_comments import CommentsClient'",
+        "python3 -c 'import brake; brake.brake_path(...).unlink()'",
+        "python3 -c 'from publish import run_publish'",
+        "rm -rf .showrunner",
+        "cd .showrunner && rm -r brake",
+    ],
+)
+def test_module_and_brake_side_doors_are_denied(workspace, command):
+    assert denied(bash(command, cwd=workspace))

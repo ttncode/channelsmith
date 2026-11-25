@@ -2,7 +2,8 @@ import json
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from youtube_analytics import AnalyticsClient, parse_expiry
+from google_signin import parse_expiry
+from youtube_analytics import AnalyticsClient
 
 from providers import ProviderError
 

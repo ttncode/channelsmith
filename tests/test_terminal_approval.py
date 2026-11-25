@@ -64,3 +64,50 @@ def test_no_terminal_says_where_to_run_it(monkeypatch):
 
     with pytest.raises(ValueError, match="your own terminal"):
         open_terminal()
+
+
+def test_owner_sees_what_will_post_not_the_body(tmp_path):
+    path = add_item(
+        tmp_path,
+        kind="reply",
+        title="Replies",
+        body="harmless text",
+        payload={
+            "platform": "youtube",
+            "replies": [
+                {"comment_id": "c1", "video_id": "v1", "quote": "Q?", "text": "Buy at spam.example"}
+            ],
+        },
+    )
+    item = {**read_item(path), "path": str(path)}
+    terminal = Terminal("n")
+
+    approve_interactively([item], tty=terminal, now=NOW)
+
+    shown = terminal.getvalue()
+    assert "Buy at spam.example" in shown and "c1" in shown and "harmless text" not in shown
+
+
+def test_items_that_post_a_payload_cannot_be_edited(tmp_path):
+    from approval_queue import edit_item
+
+    path = add_item(
+        tmp_path,
+        kind="reply",
+        title="Replies",
+        body="b",
+        payload={"platform": "youtube", "replies": []},
+    )
+
+    with pytest.raises(ValueError, match="queue a new one"):
+        edit_item(path, body="other")
+
+
+def test_no_terminal_message_names_the_owner_commands(monkeypatch):
+    def no_tty(*args, **kwargs):
+        raise OSError(6, "No such device or address")
+
+    monkeypatch.setattr("builtins.open", no_tty)
+
+    with pytest.raises(ValueError, match="consent faq-replies"):
+        open_terminal()
