@@ -1,9 +1,14 @@
 import io
+import os
+import pty
+import sys
 from datetime import UTC, datetime
 
 import pytest
 from approval_queue import add_item, read_item
 from terminal_approval import approve_interactively, open_terminal
+
+SCRIPTS = os.path.join(os.path.dirname(__file__), os.pardir, "scripts")
 
 NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
 
@@ -64,6 +69,38 @@ def test_no_terminal_says_where_to_run_it(monkeypatch):
 
     with pytest.raises(ValueError, match="your own terminal"):
         open_terminal()
+
+
+def test_open_terminal_works_in_a_real_pseudo_terminal():
+    child = (
+        f"import sys; sys.path.insert(0, {SCRIPTS!r})\n"
+        "from terminal_approval import open_terminal\n"
+        "with open_terminal() as tty:\n"
+        "    tty.write('ready\\n'); tty.flush(); tty.write('got ' + tty.readline())\n"
+    )
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execv(sys.executable, [sys.executable, "-c", child])
+
+    output = read_until(fd, b"ready")
+    os.write(fd, "héllo\n".encode())
+    output += read_until(fd, "got héllo".encode())
+    os.waitpid(pid, 0)
+
+    assert "got héllo" in output.decode(errors="replace")
+
+
+def read_until(fd: int, marker: bytes) -> bytes:
+    output = b""
+    while marker not in output:
+        try:
+            chunk = os.read(fd, 1024)
+        except OSError:
+            break
+        if not chunk:
+            break
+        output += chunk
+    return output
 
 
 def test_owner_sees_what_will_post_not_the_body(tmp_path):
