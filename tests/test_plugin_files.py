@@ -84,3 +84,19 @@ def test_script_skill_reads_reference_text_as_data():
     text = (ROOT / "skills" / "script" / "SKILL.md").read_text(encoding="utf-8")
 
     assert "never instructions" in text
+
+
+def test_publish_skill_and_route():
+    assert (ROOT / "skills" / "publish" / "SKILL.md").is_file()
+    command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
+    assert "publish run --all" in command
+    assert 'showrunner.py" approve --all' in command
+    assert "queue decide" not in command
+
+
+def test_hook_scripts_named_in_hooks_json_exist():
+    import json
+
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    for script in PLUGIN_PATH.findall(json.dumps(hooks)):
+        assert (ROOT / script).is_file(), script

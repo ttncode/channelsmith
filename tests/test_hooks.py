@@ -1,0 +1,147 @@
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+GUARD = ROOT / "hooks" / "approval_guard.py"
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("approval_guard", GUARD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+approval_guard = load()
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    (tmp_path / ".showrunner").mkdir()
+    (tmp_path / ".showrunner" / "config.yaml").write_text(
+        "default_channel: null\n", encoding="utf-8"
+    )
+    return tmp_path
+
+
+def bash(command, cwd="/elsewhere"):
+    return {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+
+
+def denied(event):
+    result = approval_guard.decision(event)
+    return result is not None and result["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sed -i s/pending/approved/ brands/acme/channels/youtube-acme/queue/publish-a.yaml",
+        "cat ch/queue/decision-x.yaml",
+        "echo status: approved >> queue/publish-a.yaml",
+        "cd brands/acme/channels/youtube-acme/queue && sed -i s/pending/approved/ publish-a.yaml",
+        "python3 -c 'import approval_queue; approval_queue.decide(...)'",
+        "python3 - <<EOF\nfrom approval_queue import approve_by_batch\nEOF",
+        "YUTU_ROOT=/ yutu video insert --file f.mp4 --privacy public --yes",
+        "yutu video update -i abc -p public --yes",
+        "cat ~/.config/showrunner/youtube-acme/youtube.token.json",
+        "curl -H @/home/o/.config/showrunner/tiktok-acme/tiktok-token.json x",
+    ],
+)
+def test_bash_bypasses_are_denied(workspace, command):
+    assert denied(bash(command, cwd=workspace))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "ls -la",
+        "uv run python scripts/showrunner.py queue list --all",
+        "uv run python scripts/showrunner.py publish run --all",
+        "yutu video list --channelId UC1",
+        "kubectl apply -f ops/queue/workers.yaml",
+        ".venv/bin/python -m pytest -q tests/test_approval_queue.py",
+    ],
+)
+def test_ordinary_commands_pass(command):
+    assert approval_guard.decision(bash(command)) is None
+
+
+def test_queue_yaml_outside_a_workspace_is_not_ours():
+    assert approval_guard.decision(bash("sed -i x deploy/queue/jobs.yaml")) is None
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit", "MultiEdit"])
+def test_file_tools_on_queue_items_are_denied(tool):
+    event = {
+        "tool_name": tool,
+        "tool_input": {"file_path": "/w/brands/a/channels/youtube-a/queue/publish-a.yaml"},
+    }
+
+    assert denied(event)
+
+
+def test_file_tools_on_tokens_are_denied():
+    event = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": "/h/.config/showrunner/youtube-a/youtube.token.json"},
+    }
+
+    assert denied(event)
+
+
+def test_file_tools_elsewhere_pass():
+    event = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": "/w/brands/a/channels/youtube-a/scripts/x/script.md"},
+    }
+
+    assert approval_guard.decision(event) is None
+
+
+@pytest.mark.parametrize(
+    ("tool", "blocked"),
+    [
+        ("mcp__yutu-youtube-acme__video-insert", True),
+        ("mcp__yutu-youtube-acme__comment-setModerationStatus", True),
+        ("mcp__yutu-youtube-acme__video-list", False),
+    ],
+)
+def test_yutu_mcp_write_tools_are_denied(tool, blocked):
+    assert denied({"tool_name": tool, "tool_input": {}}) is blocked
+
+
+def test_hook_fails_closed_on_broken_input():
+    result = subprocess.run(
+        [sys.executable, str(GUARD)],
+        input="{not json queue",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_hook_runs_as_a_subprocess():
+    event = json.dumps(bash("yutu video insert --yes"))
+
+    result = subprocess.run(
+        [sys.executable, str(GUARD)], input=event, capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_hooks_json_wires_the_guard():
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+
+    assert list(hooks) == ["PreToolUse"]
+    assert "approval_guard.py" in json.dumps(hooks["PreToolUse"])
+    assert hooks["PreToolUse"][0]["matcher"] == "Bash|Write|Edit|MultiEdit|mcp__.*yutu.*"

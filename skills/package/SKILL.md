@@ -11,7 +11,33 @@ Every `showrunner …` line means:
 uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/showrunner.py" …
 ```
 
-Write `renders/<idea-id>/package.md`.
+Write `renders/<idea-id>/package.md` for the owner to read, and `renders/<idea-id>/package.yaml`, which `publish` reads and checks:
+
+```yaml
+# YouTube
+title: "…"
+description: "…"          # promise first, then the chapters, then sources
+tags: [trees, forests]
+category_id: 27            # YouTube category number (27 Education, 28 Science & Technology, …)
+privacy: private           # private | unlisted | public; scheduled videos must be private
+publish_at: 2026-12-01T15:00:00Z   # optional, future
+made_for_kids: false
+ai_disclosure: true        # realistic altered or synthetic content (design §6.1); the QC policy verdict decides it
+thumbnail: thumbnail.png   # optional, relative to the render dir
+playlist_id: PL…           # optional
+```
+
+```yaml
+# TikTok
+caption: "…"
+hashtags: [trees]
+privacy_level: SELF_ONLY   # the owner picks: PUBLIC_TO_EVERYONE | MUTUAL_FOLLOW_FRIENDS | FOLLOWER_OF_CREATOR | SELF_ONLY
+allow_comment: false       # comment, Duet and Stitch start off (design §6.2)
+allow_duet: false
+allow_stitch: false
+cover_time_s: 1.5
+ai_disclosure: true
+```
 
 ## YouTube
 

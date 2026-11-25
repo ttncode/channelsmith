@@ -12,6 +12,7 @@ from snapshot import format_instant
 
 KINDS = ("decision", "publish", "reply")
 VERDICTS = {"approve": "approved", "reject": "rejected"}
+OUTCOMES = ("published", "packaged", "inboxed", "failed")
 SLUG_MAX_LENGTH = 60
 
 
@@ -23,6 +24,7 @@ def add_item(
     body: str,
     options: list[str] | None = None,
     origin: str | None = None,
+    payload: dict | None = None,
 ) -> Path:
     """Write a pending item to `queue/<kind>-<slug>.yaml` and return its path.
 
@@ -38,6 +40,7 @@ def add_item(
         "origin": origin,
         "body": body,
         "options": options or [],
+        "payload": payload,
         "status": "pending",
         "created_at": format_instant(datetime.now(UTC)),
     }
@@ -63,13 +66,19 @@ def unique_path(directory: Path, stem: str) -> Path:
 
 def list_pending(channel_dirs: list[Path]) -> list[dict]:
     """Return every pending item in the channels' queues, each with its `path`."""
-    items = []
-    for channel_dir in channel_dirs:
-        for path in sorted((channel_dir / "queue").glob("*.yaml")):
-            item = read_item(path)
-            if item.get("status") == "pending":
-                items.append({**item, "path": str(path)})
-    return items
+    return [item for channel_dir in channel_dirs for item in items(channel_dir, status="pending")]
+
+
+def items(channel_dir: Path, *, kind: str | None = None, status: str | None = None) -> list[dict]:
+    """Queue items of a channel, each with its `path`, filtered by kind and status."""
+    found = []
+    for path in sorted((channel_dir / "queue").glob("*.yaml")):
+        item = read_item(path)
+        if (kind is None or item.get("kind") == kind) and (
+            status is None or item.get("status") == status
+        ):
+            found.append({**item, "path": str(path)})
+    return found
 
 
 def read_item(path: Path) -> dict:
@@ -104,8 +113,16 @@ def edit_item(item_path: Path, *, body: str) -> dict:
     return item
 
 
-def decide(item_path: Path, verdict: str, *, choice: int | None = None, now: datetime) -> dict:
-    """Record `approve` or `reject` (and an option number, from 1) on a pending item.
+def decide(
+    item_path: Path,
+    verdict: str,
+    *,
+    answer: str,
+    confirmed_by: str,
+    choice: int | None = None,
+    now: datetime,
+) -> dict:
+    """Record `approve` or `reject` (and an option number, from 1) with the owner's answer.
 
     Approving an item that has options needs a choice. Raises ValueError for an unknown
     verdict, a missing or out-of-range choice, a file outside `queue/`, or an item that was
@@ -113,6 +130,8 @@ def decide(item_path: Path, verdict: str, *, choice: int | None = None, now: dat
     """
     if verdict not in VERDICTS:
         raise ValueError(f"verdict must be one of {list(VERDICTS)}, got {verdict!r}")
+    if not answer.strip():
+        raise ValueError("a decision needs the owner's answer, in their words")
 
     item = read_pending_item(item_path)
     options = item.get("options") or []
@@ -123,6 +142,55 @@ def decide(item_path: Path, verdict: str, *, choice: int | None = None, now: dat
     if choice is not None and not 1 <= choice <= len(options):
         raise ValueError(f"choice must be between 1 and {len(options)}")
 
-    item.update(status=VERDICTS[verdict], choice=choice, decided_at=format_instant(now))
+    item.update(
+        status=VERDICTS[verdict],
+        choice=choice,
+        answer=answer.strip(),
+        confirmed_by=confirmed_by,
+        decided_at=format_instant(now),
+    )
+    write_item(item_path, item)
+    return item
+
+
+def set_outcome(item_path: Path, outcome: str, *, details: dict, now: datetime) -> dict:
+    """Record what happened to an approved item: published, packaged, inboxed or failed.
+
+    Raises ValueError for another outcome or an item that is not approved.
+    """
+    if outcome not in OUTCOMES:
+        raise ValueError(f"outcome must be one of {list(OUTCOMES)}, got {outcome!r}")
+    item = read_item(item_path)
+    if item.get("status") != "approved":
+        raise ValueError(f"{item_path} is {item.get('status')}, not approved")
+    item.update(status=outcome, outcome={**details, "at": format_instant(now)})
+    write_item(item_path, item)
+    return item
+
+
+def approve_by_batch(item_path: Path, batch: dict, *, now: datetime) -> dict:
+    """Mark a pending item approved because the owner approved the batch that lists it."""
+    item = read_pending_item(item_path)
+    if batch.get("status") != "approved" or str(item_path) not in (batch.get("payload") or {}).get(
+        "items", []
+    ):
+        raise ValueError(f"{item_path} is not in an approved batch")
+    item.update(
+        status="approved",
+        answer=batch.get("answer"),
+        confirmed_by=batch.get("confirmed_by"),
+        approved_by=batch.get("path"),
+        decided_at=format_instant(now),
+    )
+    write_item(item_path, item)
+    return item
+
+
+def mark_posted(item_path: Path, *, url: str, now: datetime) -> dict:
+    """The owner posted a packaged or inboxed item themselves; record it as published."""
+    item = read_item(item_path)
+    if item.get("status") not in {"packaged", "inboxed"}:
+        raise ValueError(f"{item_path} is {item.get('status')}, not packaged or inboxed")
+    item.update(status="published", posted={"url": url, "at": format_instant(now)})
     write_item(item_path, item)
     return item

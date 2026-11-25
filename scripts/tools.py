@@ -5,6 +5,7 @@ never reach a shell.
 """
 
 import json
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -27,13 +28,14 @@ def run_tool(
     cwd: Path | None = None,
     output: str = "stdout",
     ok_codes: tuple[int, ...] = (0,),
+    env: dict[str, str] | None = None,
 ) -> str:
     """Run `argv`; return its stdout (or stderr, for tools such as ffmpeg's meters).
 
     `ok_codes` lists exit codes that still carry a usable report (e.g. a failing `check`).
     Raises ToolError naming `step` and the last stderr line.
     """
-    run = runner or (lambda command: default_runner(command, cwd))
+    run = runner or (lambda command: default_runner(command, cwd, env))
     try:
         completed = run(argv)
     except FileNotFoundError:
@@ -47,9 +49,19 @@ def run_tool(
     return (completed.stderr if output == "stderr" else completed.stdout) or ""
 
 
-def default_runner(argv: list[str], cwd: Path | None) -> subprocess.CompletedProcess:
+def default_runner(
+    argv: list[str], cwd: Path | None, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess:
+    """stdin is closed: a tool that falls back to asking the user fails instead of hanging."""
     return subprocess.run(
-        argv, capture_output=True, text=True, cwd=cwd, check=False, timeout=STEP_TIMEOUT_SECONDS
+        argv,
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+        check=False,
+        timeout=STEP_TIMEOUT_SECONDS,
+        stdin=subprocess.DEVNULL,
+        env={**os.environ, **env} if env else None,
     )
 
 

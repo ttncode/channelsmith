@@ -106,6 +106,9 @@ def merge_mappings(base: dict, override: dict) -> dict:
     return merged
 
 
+TIKTOK_MODES = ("package", "inbox")
+
+
 def validate_channel_profile(profile: dict, channel_dir: Path) -> list[str]:
     """Return one message per schema problem; an empty list means the profile is valid.
 
@@ -123,6 +126,7 @@ def validate_channel_profile(profile: dict, channel_dir: Path) -> list[str]:
         *check_account(profile),
         *check_auto_approve(profile),
         *check_local_measure(profile),
+        *check_publish_settings(profile),
         *check_credentials(profile, channel_dir, workspace),
     ]
 
@@ -217,6 +221,18 @@ def check_auto_approve(profile: dict) -> list[str]:
     ):
         return [f"auto_approve.replies may only contain faq, got {replies!r}"]
     return []
+
+
+def check_publish_settings(profile: dict) -> list[str]:
+    """The optional `publish.tiktok_mode` and `youtube.oauth_testing`, when present."""
+    problems = []
+    mode = lookup(profile, "publish.tiktok_mode")
+    if mode is not None and mode not in TIKTOK_MODES:
+        problems.append(f"publish.tiktok_mode must be one of {list(TIKTOK_MODES)}, got {mode!r}")
+    testing = lookup(profile, "youtube.oauth_testing")
+    if testing is not None and not isinstance(testing, bool):
+        problems.append(f"youtube.oauth_testing must be true or false, got {testing!r}")
+    return problems
 
 
 def check_local_measure(profile: dict) -> list[str]:

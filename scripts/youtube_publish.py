@@ -1,0 +1,107 @@
+"""YouTube upload through the yutu CLI (design §4, §8.6).
+
+yutu opens every file under `YUTU_ROOT`; with the root at `/` and absolute paths the channel's
+credentials stay in its own credentials directory. Write commands need `--yes` without a TTY.
+"""
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+from quota import record_usage, usage
+from tools import Runner, ToolError, run_tool
+
+from providers import ProviderError
+
+UPLOADS_PER_DAY = 100
+# thumbnails.set and playlistItems.insert each cost 50 units of the daily Data API quota.
+FOLLOW_UP_CALL_UNITS = 50
+CLIENT_SECRET = "client_secret.json"
+TOKEN = "youtube.token.json"
+AUTH_HINT = "run `showrunner auth youtube` in a terminal if the token is missing or expired"
+
+
+def yutu_env(credentials_dir: Path) -> dict[str, str]:
+    return {
+        "YUTU_ROOT": "/",
+        "YUTU_CREDENTIAL": str(credentials_dir / CLIENT_SECRET),
+        "YUTU_CACHE_TOKEN": str(credentials_dir / TOKEN),
+    }
+
+
+def video_insert_argv(final: Path, package: dict) -> list[str]:
+    """`yutu video insert` for a validated YouTube package; the thumbnail is relative to the render."""
+    argv = [
+        "yutu", "video", "insert",
+        "--file", str(final),
+        "--title", package["title"],
+        "--description", package["description"],
+        "--tags", ",".join(package["tags"]),
+        "--categoryId", str(package["category_id"]),
+        "--privacy", package["privacy"],
+    ]  # fmt: skip
+    if package["publish_at"]:
+        argv += ["--publishAt", package["publish_at"]]
+    if package["thumbnail"]:
+        argv += ["--thumbnail", str(final.parent / package["thumbnail"])]
+    if package["playlist_id"]:
+        argv += ["--playlistId", package["playlist_id"]]
+    flags = [
+        f"--forKids={str(package['made_for_kids']).lower()}",
+        f"--containsSyntheticMedia={str(package['ai_disclosure']).lower()}",
+    ]
+    return [*argv, *flags, "--output", "json", "--yes"]
+
+
+def upload_video(
+    final: Path,
+    package: dict,
+    *,
+    credentials_dir: Path,
+    workspace: Path,
+    runner: Runner | None = None,
+    now: datetime,
+) -> dict:
+    """Upload one video; returns `video_id` and `url`. Logs one unit in the `upload` bucket.
+
+    Raises ProviderError when 100 uploads were logged today, ToolError when yutu fails.
+    """
+    if usage(workspace, bucket="upload", now=now) >= UPLOADS_PER_DAY:
+        raise ProviderError(f"videos.insert bucket spent: {UPLOADS_PER_DAY} uploads today")
+    try:
+        output = run_tool(
+            video_insert_argv(final, package),
+            step="upload",
+            runner=runner,
+            env=yutu_env(credentials_dir),
+        )
+    except ToolError as error:
+        raise ToolError(f"{error}; {AUTH_HINT}") from None
+    finally:
+        record_usage(workspace, bucket="upload", units=1, now=now)
+
+    video_id = inserted_id(output)
+    extra_calls = sum(1 for field in ("thumbnail", "playlist_id") if package[field])
+    record_usage(workspace, bucket="data", units=extra_calls * FOLLOW_UP_CALL_UNITS, now=now)
+    return {"video_id": video_id, "url": f"https://youtu.be/{video_id}"}
+
+
+def inserted_id(output: str) -> str:
+    """The `id` of the video resource yutu printed. Raises ToolError when there is none."""
+    video_id = next(filter(None, map(resource_id, json_starts(output))), None)
+    if not video_id:
+        raise ToolError(f"upload: yutu printed no video resource; {AUTH_HINT}")
+    return video_id
+
+
+def json_starts(output: str) -> list[str]:
+    return [output[index:] for index, char in enumerate(output) if char == "{"]
+
+
+def resource_id(text: str) -> str | None:
+    """The `id` of the JSON object at the start of `text`, ignoring whatever follows it."""
+    try:
+        resource, _ = json.JSONDecoder().raw_decode(text)
+    except ValueError:
+        return None
+    return resource.get("id") if isinstance(resource, dict) else None

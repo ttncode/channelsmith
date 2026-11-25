@@ -6,8 +6,10 @@ Usage: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/showrunner.py" <command> [options]
 import argparse
 import csv
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,13 +21,16 @@ if str(PLUGIN_ROOT) not in sys.path:
 import approval_queue
 import doctor
 import ideas
+import publish
 import yaml
+from auth import mcp_config, record_auth, youtube_auth_argv
 from benchmark import benchmark_bands, benchmark_features, write_benchmark
 from channel_profile import credentials_dir, load_channel_profile
 from channel_status import channel_status
 from metrics import cadence, outlier_scores, write_outliers_csv
 from package import chapters
 from produce import prepare_voice, produce_faceless
+from published import record_owner_post
 from qc_pacing import qc_report, write_qc_report
 from retention import purge_expired
 from review_check import validate_claims
@@ -34,6 +39,8 @@ from script_format import parse_script
 from script_lint import lint_script
 from snapshot import append_snapshots, parse_instant, read_snapshots, snapshot_path
 from speech import listen_report, write_wps_measured
+from terminal_approval import approve_interactively, open_terminal
+from tiktok_publish import exchange_code
 from tools import ToolError, ffprobe_json
 from transcripts import fetch_youtube_transcript, import_transcript, read_references
 from trend_score import STAGES, fit_score, trend_stage
@@ -45,6 +52,7 @@ from workspace import (
     resolve_channels,
     use_channel,
 )
+from youtube_publish import yutu_env
 
 from providers import ProviderError
 from providers.manual import read_manual_csv
@@ -94,7 +102,32 @@ def build_parser() -> argparse.ArgumentParser:
     add_trend_score_command(commands)
     add_queue_commands(commands)
     add_production_commands(commands)
+    add_publish_commands(commands)
     return parser
+
+
+def add_publish_commands(commands) -> None:
+    publishing = commands.add_parser("publish").add_subparsers(required=True)
+    queueing = command(publishing, "queue", run_publish_queue)
+    queueing.add_argument("idea_id")
+    queueing.add_argument(
+        "--retry", action="store_true", help="after a failed upload the owner checked in Studio"
+    )
+    command(publishing, "batch", run_publish_batch).add_argument("--week", required=True)
+    posting = command(publishing, "run", run_publish_run)
+    posting.add_argument("idea_id", nargs="?")
+    posting.add_argument("--all", action="store_true", help="every approved or batch-approved item")
+    record = command(publishing, "record", run_publish_record)
+    record.add_argument("idea_id")
+    record.add_argument("--url", required=True)
+    record.add_argument("--video-id", required=True)
+
+    signing_in = commands.add_parser("auth").add_subparsers(required=True)
+    command(signing_in, "youtube", run_auth_youtube)
+    tiktok = command(signing_in, "tiktok", run_auth_tiktok)
+    tiktok.add_argument("--code", required=True)
+    tiktok.add_argument("--redirect-uri", required=True)
+    command(commands, "mcp-config", run_mcp_config).add_argument("--write", action="store_true")
 
 
 def add_production_commands(commands) -> None:
@@ -183,10 +216,8 @@ def add_queue_commands(commands) -> None:
     edit.add_argument("--body-file", type=Path, required=True)
     listing = command(queue, "list", run_queue_list)
     listing.add_argument("--all", action="store_true", help="every channel in the workspace")
-    decide = command(queue, "decide", run_queue_decide, start=False)
-    decide.add_argument("path", type=Path)
-    decide.add_argument("verdict", choices=tuple(approval_queue.VERDICTS))
-    decide.add_argument("--choice", type=int)
+    approve = command(commands, "approve", run_approve)
+    approve.add_argument("--all", action="store_true", help="every channel in the workspace")
 
 
 def single_channel(start: Path) -> Path:
@@ -422,18 +453,22 @@ def run_queue_edit(arguments) -> dict:
 
 
 def run_queue_list(arguments) -> dict:
-    if arguments.all:
-        root = find_workspace(arguments.start.absolute())
-        channels = sorted(root.glob("brands/*/channels/*/channel.md"))
-    else:
-        channels = resolve_channels(arguments.start)
+    channels = queue_channels(arguments.start, everything=arguments.all)
     return {"items": approval_queue.list_pending([path.parent for path in channels])}
 
 
-def run_queue_decide(arguments) -> dict:
-    return approval_queue.decide(
-        arguments.path, arguments.verdict, choice=arguments.choice, now=datetime.now(UTC)
-    )
+def queue_channels(start: Path, *, everything: bool) -> list[Path]:
+    if everything:
+        return sorted(find_workspace(start.absolute()).glob("brands/*/channels/*/channel.md"))
+    return resolve_channels(start)
+
+
+def run_approve(arguments) -> dict:
+    """The owner answers each pending item in their own terminal (the agent's shell has none)."""
+    channels = queue_channels(arguments.start, everything=arguments.all)
+    items = approval_queue.list_pending([path.parent for path in channels])
+    with open_terminal() as tty:
+        return {"results": approve_interactively(items, tty=tty, now=datetime.now(UTC))}
 
 
 def today():
@@ -674,6 +709,94 @@ def run_ideas_status(arguments) -> dict:
     return ideas.set_status(
         single_channel(arguments.start).parent, arguments.idea_id, arguments.status
     )
+
+
+def run_publish_queue(arguments) -> dict:
+    idea_render_dir(arguments.start, arguments.idea_id)
+    path = publish.queue_publish(
+        single_channel(arguments.start),
+        arguments.idea_id,
+        now=datetime.now(UTC),
+        retry=arguments.retry,
+    )
+    return {"path": str(path)}
+
+
+def run_publish_batch(arguments) -> dict:
+    return {"path": str(publish.queue_batch(single_channel(arguments.start), week=arguments.week))}
+
+
+def run_publish_run(arguments) -> dict:
+    """Post each approved item; one failure is reported and the others still run."""
+    if not arguments.all and not arguments.idea_id:
+        raise ValueError("name an idea id, or pass --all")
+    channel_md = single_channel(arguments.start)
+    candidates = [
+        item
+        for item in approval_queue.items(channel_md.parent, kind="publish")
+        if item["status"] in {"pending", "approved"}
+        and (arguments.all or (item.get("payload") or {}).get("idea_id") == arguments.idea_id)
+    ]
+    if arguments.idea_id and not candidates:
+        raise LookupError(f"no pending or approved publish item for {arguments.idea_id}")
+    results, errors = [], []
+    for item in candidates:
+        try:
+            outcome = publish.run_publish(channel_md, Path(item["path"]), now=datetime.now(UTC))
+            results.append({"item": item["path"], **outcome})
+        except (*KNOWN_ERRORS, TypeError, AttributeError) as error:
+            errors.append({"item": item["path"], "error": f"{type(error).__name__}: {error}"})
+    return {"results": results, "errors": errors}
+
+
+def run_publish_record(arguments) -> dict:
+    idea_render_dir(arguments.start, arguments.idea_id)
+    path = record_owner_post(
+        single_channel(arguments.start).parent,
+        arguments.idea_id,
+        url=arguments.url,
+        video_id=arguments.video_id,
+        now=datetime.now(UTC),
+    )
+    return {"file": str(path)}
+
+
+def channel_credentials(start: Path) -> Path:
+    channel_md = single_channel(start)
+    return credentials_dir(load_channel_profile(channel_md)["credentials"], channel_md.parent)
+
+
+def run_auth_youtube(arguments) -> dict:
+    """Sign in with yutu in this terminal (it opens a browser or prints a URL to paste back)."""
+    credentials = channel_credentials(arguments.start)
+    env = {**os.environ, **yutu_env(credentials)}
+    completed = subprocess.run(youtube_auth_argv(credentials), check=False, env=env)
+    if completed.returncode != 0:
+        raise ToolError(f"auth: yutu auth exit {completed.returncode}")
+    now = datetime.now(UTC)
+    record_auth(credentials, "youtube", now)
+    return {"platform": "youtube", "signed_in": now.isoformat()}
+
+
+def run_auth_tiktok(arguments) -> dict:
+    """Trade the code from TikTok's sign-in page for tokens (PKCE and redirect rules unverified)."""
+    credentials = channel_credentials(arguments.start)
+    now = datetime.now(UTC)
+    token = exchange_code(credentials, arguments.code, arguments.redirect_uri, now=now)
+    record_auth(credentials, "tiktok", now)
+    return {"platform": "tiktok", "refresh_expires_at": token["refresh_expires_at"]}
+
+
+def run_mcp_config(arguments) -> dict:
+    """yutu MCP servers, one per YouTube channel; `--write` merges them into the workspace .mcp.json."""
+    root = find_workspace(arguments.start.absolute())
+    config = mcp_config(root)
+    if arguments.write:
+        path = root / ".mcp.json"
+        existing = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        existing.setdefault("mcpServers", {}).update(config["mcpServers"])
+        path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+    return config
 
 
 if __name__ == "__main__":
