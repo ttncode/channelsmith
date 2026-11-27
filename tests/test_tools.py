@@ -43,6 +43,8 @@ def test_whisperx_argv(tmp_path):
         "cpu",
         "--compute_type",
         "int8",
+        "--vad_method",
+        "silero",
         "--output_format",
         "json",
         "--output_dir",
