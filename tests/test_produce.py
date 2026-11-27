@@ -28,11 +28,24 @@ def write_script(channel_dir):
     return script
 
 
+FAKE_WORDS = [
+    {"word": "Trees", "start": 0.1, "end": 0.4},
+    {"word": "talk.", "start": 0.4, "end": 0.8},
+    {"word": "Fungi", "start": 1.0, "end": 1.4},
+    {"word": "carry", "start": 1.4, "end": 1.7},
+    {"word": "it.", "start": 1.7, "end": 2.0},
+]
+
+
 class FakeTools:
     """Plays every external tool: writes the file each step should leave behind."""
 
-    def __init__(self, fail_step=None, check_code=0, check_stdout=None):
+    def __init__(
+        self, fail_step=None, check_code=0, check_stdout=None, silence_stderr="", words=None
+    ):
         self.calls = []
+        self.silence_stderr = silence_stderr
+        self.words = words or FAKE_WORDS
         self.fail_step = fail_step
         self.check_code = check_code
         self.check_stdout = check_stdout
@@ -54,13 +67,7 @@ class FakeTools:
                 json.dumps(
                     {
                         "segments": [],
-                        "word_segments": [
-                            {"word": "Trees", "start": 0.1, "end": 0.4},
-                            {"word": "talk.", "start": 0.4, "end": 0.8},
-                            {"word": "Fungi", "start": 1.0, "end": 1.4},
-                            {"word": "carry", "start": 1.4, "end": 1.7},
-                            {"word": "it.", "start": 1.7, "end": 2.0},
-                        ],
+                        "word_segments": self.words,
                     }
                 ),
                 encoding="utf-8",
@@ -78,6 +85,8 @@ class FakeTools:
                     "streams": [{"codec_type": "video", "width": 1080, "height": 1920}],
                 }
             )
+        elif name == "silence":
+            stderr = self.silence_stderr
         elif name == "loudness":
             stderr = "Summary:\n    I:   -14.1 LUFS\n    Peak:   -2.0 dBFS\n"
         return subprocess.CompletedProcess(argv, 0, stdout, stderr)
@@ -96,6 +105,8 @@ class FakeTools:
             return "concat"
         if "-af" in argv and argv[argv.index("-af") + 1].startswith("loudnorm"):
             return "loudnorm"
+        if "-af" in argv and argv[argv.index("-af") + 1].startswith("silencedetect"):
+            return "silence"
         return "loudness"
 
 
@@ -133,6 +144,7 @@ def test_pipeline_order_with_fake_runner(tmp_path):
         "events",
         "probe",
         "loudness",
+        "silence",
     ]
     assert result["steps"] == order
     render_dir = tmp_path / "renders" / "2026-12-01-trees"
@@ -279,3 +291,18 @@ def test_loudnorm_true_peak_leaves_aac_margin(tmp_path):
         for part in loudnorm[loudnorm.index("-af") + 1].removeprefix("loudnorm=").split(":")
     )
     assert float(options["TP"]) <= MAX_TRUE_PEAK_DBTP - 1.0
+
+
+def test_measured_silence_confirms_the_pipeline_gaps(tmp_path):
+    words = [
+        *FAKE_WORDS[:2],
+        *({**word, "start": word["start"] + 1, "end": word["end"] + 1} for word in FAKE_WORDS[2:]),
+    ]
+    silence = "silence_start: 1.2\nsilence_end: 1.6 | silence_duration: 0.4\n"
+    tools = FakeTools(silence_stderr=silence, words=words)
+
+    produce_faceless(write_script(tmp_path), profile=PROFILE, runner=tools)
+
+    render_dir = tmp_path / "renders" / "2026-12-01-trees"
+    measure = json.loads((render_dir / "measure.json").read_text(encoding="utf-8"))
+    assert measure["gaps"] == [{"start": 0.8, "end": 2.0, "seconds": 0.4}]

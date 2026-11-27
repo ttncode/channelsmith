@@ -10,7 +10,7 @@ import json
 import shutil
 from pathlib import Path
 
-from measure_render import measure_loudness, measure_render
+from measure_render import measure_loudness, measure_render, measure_silences
 from script_format import parse_script
 from speech import whisperx_words
 from tools import (
@@ -204,7 +204,7 @@ def produce_faceless(script_path: Path, *, profile: dict, runner: Runner | None 
     check = hyperframes_check(composition, runner)
     normalise_loudness(video, final, runner)
     measure = measure_final(final, voice["words"], check, voice["script"], runner)
-    steps += ["render", "check", "loudnorm", "events", "probe", "loudness"]
+    steps += ["render", "check", "loudnorm", "events", "probe", "loudness", "silence"]
 
     write_json(render_dir / "check.json", check)
     write_json(render_dir / "measure.json", measure)
@@ -236,14 +236,18 @@ def measure_final(
 ) -> dict:
     events_argv = hyperframes_argv("measure", "events", str(final))
     events = json.loads(run_tool(events_argv, step="events", runner=runner))
+    probe = ffprobe_json(final, runner)
+    loudness = measure_loudness(final, runner)
+    duration = float(probe["format"]["duration"])
     return measure_render(
-        probe=ffprobe_json(final, runner),
+        probe=probe,
         words=words,
-        loudness=measure_loudness(final, runner),
+        loudness=loudness,
         check=check,
         events=events,
         script=script,
         captions=None,
+        silences=measure_silences(final, duration, runner),
     )
 
 
