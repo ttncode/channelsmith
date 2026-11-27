@@ -95,6 +95,9 @@ def whisperx_argv(audio: Path, language: str, out_dir: Path) -> list[str]:
         "cpu",
         "--compute_type",
         "int8",
+        # The default pyannote VAD checkpoint is refused by torch.load(weights_only=True), torch 2.6+.
+        "--vad_method",
+        "silero",
         "--output_format",
         "json",
         "--output_dir",
