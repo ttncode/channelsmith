@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from measure_render import measure_loudness
 from produce import concat_audio, normalise_loudness, produce_faceless, tts_argv
+from qc_pacing import MAX_TRUE_PEAK_DBTP
 from tools import ToolError
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
@@ -265,3 +266,16 @@ def test_loudnorm_delivers_48_khz(tmp_path):
 
     loudnorm = next(argv for argv in tools.calls if FakeTools.step_name(argv) == "loudnorm")
     assert loudnorm[loudnorm.index("-ar") + 1] == "48000"
+
+
+def test_loudnorm_true_peak_leaves_aac_margin(tmp_path):
+    tools = FakeTools()
+
+    produce_faceless(write_script(tmp_path), profile=PROFILE, runner=tools)
+
+    loudnorm = next(argv for argv in tools.calls if FakeTools.step_name(argv) == "loudnorm")
+    options = dict(
+        part.split("=")
+        for part in loudnorm[loudnorm.index("-af") + 1].removeprefix("loudnorm=").split(":")
+    )
+    assert float(options["TP"]) <= MAX_TRUE_PEAK_DBTP - 1.0
