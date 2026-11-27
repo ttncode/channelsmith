@@ -11,6 +11,8 @@ from speech import normalise_words, word_error_rate
 from tools import Runner, ffmpeg_argv, run_tool
 
 GAP_RECORD_SECONDS = 0.3
+SILENCE_FLOOR_DB = -35
+SILENCE_EVENT = r"silence_(start|end): (-?\d+(?:\.\d+)?(?:e[-+]?\d+)?)"
 SUMMARY_VALUE = r"{label}:\s+(-?inf|-?\d+(?:\.\d+)?)\s+{unit}"
 
 
@@ -40,6 +42,46 @@ def timed(words: list[dict]) -> list[dict]:
     return [word for word in words if "start" in word and "end" in word]
 
 
+def measure_silences(path: Path, duration: float, runner: Runner | None = None) -> list[dict]:
+    """Stretches of `path` quieter than SILENCE_FLOOR_DB for at least GAP_RECORD_SECONDS."""
+    detect = f"silencedetect=n={SILENCE_FLOOR_DB}dB:d={GAP_RECORD_SECONDS}"
+    argv = ffmpeg_argv("-nostats", "-i", str(path), "-af", detect, "-f", "null", "-")
+    return parse_silencedetect(
+        run_tool(argv, step="silence", runner=runner, output="stderr"), duration
+    )
+
+
+def parse_silencedetect(stderr: str, duration: float) -> list[dict]:
+    """`{start, end}` per silence; one still open when the file ends closes at `duration`."""
+    silences, start = [], None
+    for kind, value in re.findall(SILENCE_EVENT, stderr):
+        if kind == "start":
+            start = float(value)
+        elif start is not None:
+            silences.append({"start": start, "end": float(value)})
+            start = None
+    if start is not None:
+        silences.append({"start": start, "end": duration})
+    return silences
+
+
+def confirm_gaps(gaps: list[dict], silences: list[dict], *, min_gap: float) -> list[dict]:
+    """Transcript gaps the audio confirms, each measured by its silent part.
+
+    whisperX's aligner squeezes a spoken number, so the words around it show a gap the voice
+    actually fills; only measured silence counts as dead air.
+    """
+    confirmed = []
+    for gap in gaps:
+        silent = sum(
+            max(0.0, min(gap["end"], silence["end"]) - max(gap["start"], silence["start"]))
+            for silence in silences
+        )
+        if silent >= min_gap:
+            confirmed.append({**gap, "seconds": round(silent, 3)})
+    return confirmed
+
+
 def speech_gaps(words: list[dict], *, min_gap: float) -> list[dict]:
     """Silences between timed words longer than `min_gap`.
 
@@ -67,7 +109,14 @@ def measure_render(
     events: dict | None,
     script: dict | None,
     captions: list[str] | None,
+    silences: list[dict] | None = None,
 ) -> dict:
+    """`silences` from the final audio, when any were measured, confirm the transcript's gaps."""
+    gaps = speech_gaps(words, min_gap=GAP_RECORD_SECONDS)
+    # Speech always pauses somewhere: no silence at all means the measurement failed, so the
+    # transcript's gaps stand rather than all of them passing QC.
+    if silences:
+        gaps = confirm_gaps(gaps, silences, min_gap=GAP_RECORD_SECONDS)
     duration = float(probe["format"]["duration"])
     video = next(
         (stream for stream in probe.get("streams", []) if stream.get("codec_type") == "video"), {}
@@ -79,7 +128,7 @@ def measure_render(
         "height": video.get("height"),
         "first_word_s": spoken[0]["start"] if spoken else None,
         "tail_s": round(duration - spoken[-1]["end"], 3) if spoken else None,
-        "gaps": speech_gaps(words, min_gap=GAP_RECORD_SECONDS),
+        "gaps": gaps,
         "wer": script_wer(script, words),
         "words_per_minute": len(words) / (duration / 60) if duration else None,
         "integrated_lufs": loudness.get("integrated_lufs"),
