@@ -27,7 +27,8 @@ TTS_SCRIPT = Path(__file__).resolve().parent / "tts_chatterbox.py"
 CHATTERBOX = "chatterbox-tts==0.1.7"
 # Perth, chatterbox's watermarker, imports pkg_resources; without it the watermarker is None.
 PERTH_PKG_RESOURCES = "setuptools<81"
-LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"
+# The AAC encode after loudnorm adds about 0.5 dB of true peak; QC's limit is -1.5 dBTP.
+LOUDNORM = "loudnorm=I=-14:TP=-2.5:LRA=11"
 DELIVERY_SAMPLE_RATE = "48000"
 CHECK_EXIT_WITH_FINDINGS = 1
 
@@ -75,7 +76,7 @@ def concat_line(part: Path) -> str:
 
 
 def normalise_loudness(source: Path, out: Path, runner: Runner | None = None) -> None:
-    """Loudness to −14 LUFS, true peak −1.5 dBTP, 48 kHz; video is copied untouched."""
+    """Loudness to −14 LUFS, true peak target −2.5 dBTP, 48 kHz; video is copied untouched."""
     video = ["-c:v", "copy"] if source.suffix == ".mp4" else []
     argv = ffmpeg_argv(
         "-i", str(source), "-af", LOUDNORM, "-ar", DELIVERY_SAMPLE_RATE, *video, str(out)
