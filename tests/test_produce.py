@@ -105,6 +105,12 @@ def test_tts_argv_chatterbox(tmp_path):
     assert argv[-4:] == ["--jobs", str(tmp_path / "jobs.json"), "--device", "cpu"]
 
 
+def test_tts_argv_pins_setuptools_for_perth(tmp_path):
+    argv = tts_argv("chatterbox", tmp_path / "jobs.json", voice_prompt=None, device="cpu")
+
+    assert argv[argv.index("setuptools<81") - 1] == "--with"
+
+
 def test_human_voice_refused(tmp_path):
     with pytest.raises(ValueError, match="record"):
         tts_argv("human", tmp_path / "jobs.json", voice_prompt=None, device="cpu")

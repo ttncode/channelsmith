@@ -25,6 +25,8 @@ from tools import (
 
 TTS_SCRIPT = Path(__file__).resolve().parent / "tts_chatterbox.py"
 CHATTERBOX = "chatterbox-tts==0.1.7"
+# Perth, chatterbox's watermarker, imports pkg_resources; without it the watermarker is None.
+PERTH_PKG_RESOURCES = "setuptools<81"
 LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"
 DELIVERY_SAMPLE_RATE = "48000"
 CHECK_EXIT_WITH_FINDINGS = 1
@@ -47,6 +49,8 @@ def tts_argv(engine: str, jobs_file: Path, *, voice_prompt: Path | None, device:
         CHATTERBOX,
         "--with",
         "torchaudio",
+        "--with",
+        PERTH_PKG_RESOURCES,
         "python",
         str(TTS_SCRIPT),
     ]
