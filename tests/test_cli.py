@@ -1420,3 +1420,51 @@ def test_engage_moderate_runs_every_approved_moderation_item(workspace, capsys, 
 
     assert output(capsys)["results"][0]["item"] == str(item)
     assert fake.moderated == [(("h1",), "rejected")]
+
+
+def test_trends_pull_writes_signals_and_reports_errors(workspace, capsys, monkeypatch):
+    import trend_sources
+
+    def fetch(url):
+        if url.startswith("https://hn.algolia.com/"):
+            hit = {"title": "A story", "url": "u", "points": 3, "objectID": "1"}
+            return json.dumps({"hits": [hit]}).encode()
+        raise trend_sources.ProviderError(f"cannot reach {url}")
+
+    monkeypatch.setattr(trend_sources, "fetch_url", fetch)
+    start = ["--start", str(channel_dir(workspace))]
+
+    code = run(capsys, "trends", "pull", "--source", "hacker-news", "--source", "wikipedia", *start)
+
+    assert code == 0
+    result = output(capsys)
+    assert [Path(path).name.endswith("-hacker-news.json") for path in result["files"]] == [True]
+    assert result["errors"][0]["source"] == "wikipedia"
+
+
+def test_trends_pull_refuses_an_unknown_source(workspace, capsys):
+    with pytest.raises(SystemExit):
+        main(["trends", "pull", "--source", "reddit", "--start", str(channel_dir(workspace))])
+
+
+def test_trends_pull_defaults_to_every_source(workspace, capsys, monkeypatch):
+    import trend_sources
+
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        raise trend_sources.ProviderError(f"cannot reach {url}")
+
+    monkeypatch.setattr(trend_sources, "fetch_url", fetch)
+
+    code = run(capsys, "trends", "pull", "--start", str(channel_dir(workspace)))
+
+    assert code == 2
+    assert "every trend feed failed" in output(capsys)["error"]
+    assert {url.split("/")[2] for url in asked} == {
+        "trends.google.com",
+        "en.wikipedia.org",
+        "wikimedia.org",
+        "hn.algolia.com",
+    }
