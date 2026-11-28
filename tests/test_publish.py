@@ -7,8 +7,9 @@ import publish
 import pytest
 import yaml
 from approval_queue import decide, read_item
-from publish import is_approved, queue_batch, queue_publish, run_publish
+from publish import queue_batch, queue_publish, run_publish
 from published import record_owner_post
+from terminal_approval import owner_decides
 from workspace import add_brand, add_channel, init_workspace
 
 NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
@@ -99,7 +100,7 @@ def test_batch_approval_publishes_under_after_batch(tmp_path, home):
     channel_md = make_ready(tmp_path)
     item_path = queue_publish(channel_md, IDEA, now=NOW)
     batch = queue_batch(channel_md, week="2026-W49")
-    decide(batch, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(batch, "approve", answer="y", now=NOW)
 
     result = run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
 
@@ -126,13 +127,7 @@ def test_unapproved_item_refused(tmp_path, home):
 def test_never_mode_ignores_the_batch(tmp_path, home):
     channel_md = make_ready(tmp_path, publish="never")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
-    decide(
-        queue_batch(channel_md, week="2026-W49"),
-        "approve",
-        answer="y",
-        confirmed_by="terminal",
-        now=NOW,
-    )
+    owner_decides(queue_batch(channel_md, week="2026-W49"), "approve", answer="y", now=NOW)
 
     with pytest.raises(ValueError, match="not approved"):
         run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
@@ -141,7 +136,7 @@ def test_never_mode_ignores_the_batch(tmp_path, home):
 def test_published_item_is_not_published_twice(tmp_path, home):
     channel_md = make_ready(tmp_path, publish="never")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
-    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(item_path, "approve", answer="y", now=NOW)
     run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
 
     with pytest.raises(ValueError, match="already published"):
@@ -151,7 +146,7 @@ def test_published_item_is_not_published_twice(tmp_path, home):
 def test_failed_upload_is_recorded(tmp_path, home):
     channel_md = make_ready(tmp_path, publish="never")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
-    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(item_path, "approve", answer="y", now=NOW)
 
     with pytest.raises(Exception, match="auth youtube"):
         run_publish(
@@ -166,7 +161,7 @@ def test_failed_upload_is_recorded(tmp_path, home):
 def test_tiktok_package_then_owner_post(tmp_path, home):
     channel_md = make_ready(tmp_path, platform="tiktok", publish="never")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
-    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(item_path, "approve", answer="y", now=NOW)
 
     def ffmpeg(argv):
         Path(argv[-1]).write_bytes(b"jpg")
@@ -191,26 +186,87 @@ def test_owner_post_for_unknown_idea(tmp_path):
         record_owner_post(tmp_path, "nope", url="u", video_id="1", now=NOW)
 
 
-def test_is_approved_rules():
-    batch = {"status": "approved", "confirmed_by": "terminal", "payload": {"items": ["/q/a.yaml"]}}
-    pending = {"status": "pending", "path": "/q/a.yaml"}
-    approved = {**pending, "status": "approved", "confirmed_by": "terminal"}
+def test_an_item_that_only_says_approved_does_not_publish(tmp_path, home):
+    channel_md = make_ready(tmp_path, publish="never")
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
 
-    assert is_approved(pending, mode="after-batch", batches=[batch]) is True
-    assert is_approved(pending, mode="never", batches=[batch]) is False
-    assert is_approved(approved, mode="never", batches=[]) is True
+    with pytest.raises(ValueError, match="not approved"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
 
 
-def test_approval_not_typed_in_the_terminal_does_not_count():
-    batch = {"status": "approved", "confirmed_by": "chat", "payload": {"items": ["/q/a.yaml"]}}
-    pending = {"status": "pending", "path": "/q/a.yaml"}
+def test_a_batch_that_only_says_approved_publishes_nothing(tmp_path, home):
+    channel_md = make_ready(tmp_path)
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    decide(
+        queue_batch(channel_md, week="2026-W49"),
+        "approve",
+        answer="y",
+        confirmed_by="terminal",
+        now=NOW,
+    )
 
-    assert is_approved(pending, mode="after-batch", batches=[batch]) is False
-    assert is_approved({**pending, "status": "approved"}, mode="never", batches=[]) is False
+    with pytest.raises(ValueError, match="not approved"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_item_changed_after_its_batch_was_approved_is_refused(tmp_path, home):
+    channel_md = make_ready(tmp_path)
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    owner_decides(queue_batch(channel_md, week="2026-W49"), "approve", answer="y", now=NOW)
+    text = item_path.read_text(encoding="utf-8")
+    item_path.write_text(text.replace("privacy: private", "privacy: public"), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="not approved"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_batch_listing_bare_paths_must_be_queued_again(tmp_path, home):
+    channel_md = make_ready(tmp_path)
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    batch = queue_batch(channel_md, week="2026-W49")
+    item = yaml.safe_load(batch.read_text(encoding="utf-8"))
+    item["payload"] = {"items": [str(item_path)]}
+    batch.write_text(yaml.safe_dump(item), encoding="utf-8")
+    owner_decides(batch, "approve", answer="y", now=NOW)
+
+    with pytest.raises(ValueError, match="not approved"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_batch_approved_item_interrupted_once_still_publishes(tmp_path, home):
+    import approval_queue
+
+    channel_md = make_ready(tmp_path)
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    batch_path = owner_batch(channel_md)
+    approval_queue.approve_by_batch(
+        item_path, {**read_item(batch_path), "path": str(batch_path)}, now=NOW
+    )
+
+    assert run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)["status"] == "published"
+
+
+def test_publish_item_outside_the_queue_is_refused(tmp_path, home):
+    channel_md = make_ready(tmp_path, publish="never")
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    owner_decides(item_path, "approve", answer="y", now=NOW)
+    elsewhere = tmp_path / "elsewhere.yaml"
+    item_path.rename(elsewhere)
+    item_path.symlink_to(elsewhere)
+
+    with pytest.raises(ValueError, match="not in this channel's queue"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def owner_batch(channel_md):
+    batch = queue_batch(channel_md, week="2026-W49")
+    owner_decides(batch, "approve", answer="y", now=NOW)
+    return batch
 
 
 def approve(item_path):
-    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(item_path, "approve", answer="y", now=NOW)
 
 
 def published_record(channel_md):
@@ -405,11 +461,11 @@ def test_symlinked_video_is_refused(tmp_path, home):
 def test_item_queued_before_videos_replaced_renders_says_queue_again(tmp_path, home):
     channel_md = make_ready(tmp_path)
     item_path = queue_publish(channel_md, IDEA, now=NOW)
-    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(item_path, "approve", answer="y", now=NOW)
     text = item_path.read_text(encoding="utf-8")
     item_path.write_text(text.replace("  video: ", "  final: "), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="queue it again"):
+    with pytest.raises(ValueError, match="not approved|queue it again"):
         run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
 
 
@@ -420,3 +476,35 @@ def test_batch_shows_privacy_and_ai_disclosure(tmp_path, home):
     body = read_item(queue_batch(channel_md, week="2026-W49"))["body"]
 
     assert "private" in body and "AI disclosure: no" in body
+
+
+def test_batch_route_is_closed_in_never_mode(tmp_path, home):
+    channel_md = make_ready(tmp_path, publish="never")
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    batch = owner_batch(channel_md)
+    item = yaml.safe_load(item_path.read_text(encoding="utf-8"))
+    item.update(status="approved", approved_by=str(batch))
+    item_path.write_text(yaml.safe_dump(item), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="not approved"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_legacy_publish_item_approved_now_says_queue_it_again(tmp_path, home):
+    channel_md = make_ready(tmp_path, publish="never")
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    text = item_path.read_text(encoding="utf-8")
+    item_path.write_text(text.replace("  video: ", "  final: "), encoding="utf-8")
+    owner_decides(item_path, "approve", answer="y", now=NOW)
+
+    with pytest.raises(ValueError, match="reject it and queue it again"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_item_approved_before_records_existed_says_queue_it_again(tmp_path, home):
+    channel_md = make_ready(tmp_path, publish="never")
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+
+    with pytest.raises(ValueError, match="queue it again"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)

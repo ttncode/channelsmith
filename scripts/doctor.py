@@ -13,6 +13,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from approval_queue import PRIVATE_DIR, decisions_root
 from auth import last_auth
 from channel_profile import ChannelProfileError, credentials_dir, load_channel_profile
 from quota import DAILY_UNITS, SEARCH_CALLS_PER_DAY, usage
@@ -56,7 +57,11 @@ def run_checks(
         return [check("profile", False, str(error), "fix the field named above in channel.md")]
 
     credentials = credentials_dir(profile["credentials"], channel_md.parent)
-    checks = [check("profile", True, profile["id"]), *credential_checks(credentials)]
+    checks = [
+        check("profile", True, profile["id"]),
+        *credential_checks(credentials),
+        decisions_check(),
+    ]
     if profile["providers"]["research"] == "yt-official":
         checks += youtube_checks(credentials, find_workspace(channel_md), now)
     if profile["providers"]["transcripts"] == "auto":
@@ -75,6 +80,39 @@ def run_checks(
             checks.append(tiktok_app_check(credentials))
             checks.append(tiktok_token_check(credentials, now))
     return checks
+
+
+def decisions_check() -> dict:
+    """The owner's decision records must be unwritable to the agent; run from an agent session."""
+    directory = decisions_root()
+    try:
+        probe_write(directory)
+    except PermissionError:
+        detail = (
+            f"{directory} is not writable from here (the Edit rule for file tools is not tested)"
+        )
+        return check("decisions-protected", True, detail)
+    except OSError as error:
+        detail = f"cannot test {directory}: {error}"
+        return check(
+            "decisions-protected", False, detail, "fix the error above, then run doctor again"
+        )
+    fix = (
+        "add to your own Claude Code settings (design §5.4): "
+        f'sandbox.filesystem.denyWrite ["{directory}"] and '
+        f'permissions.deny ["Edit(/{directory}/**)"]'
+    )
+    return check("decisions-protected", False, f"{directory} is writable from this session", fix)
+
+
+def probe_write(directory: Path) -> None:
+    """Create the directory (a sandbox rule needs it to exist) and try one file in it."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for folder in (directory.parent, directory):
+        folder.chmod(PRIVATE_DIR)
+    probe = directory / ".write-probe"
+    probe.write_text("", encoding="utf-8")
+    probe.unlink()
 
 
 def youtube_oauth_check(credentials: Path, profile: dict, now: datetime) -> dict:

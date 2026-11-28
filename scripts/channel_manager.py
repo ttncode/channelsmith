@@ -33,6 +33,7 @@ from channel_profile import credentials_dir, load_channel_profile
 from channel_status import channel_status
 from engage import (
     faq_answers,
+    faq_answers_by_key,
     moderate_approved,
     post_approved,
     queue_faq,
@@ -872,10 +873,7 @@ def run_engage_select(arguments) -> dict:
         str(record.get("video_id")): parse_instant(str(record["go_live_at"]))
         for record in published_videos(channel_md.parent, profile["platform"], utc_now())
     }
-    answered = {
-        str(item["payload"].get("key") or item["payload"]["question"])
-        for item in approval_queue.items(channel_md.parent, kind="faq", status="approved")
-    }
+    answered = set(faq_answers_by_key(channel_md.parent))
     return select_replies(
         comments, platform=profile["platform"], now=utc_now(), video_live_at=live, answered=answered
     )

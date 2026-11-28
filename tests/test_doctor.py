@@ -59,15 +59,22 @@ def ready_credentials(home, channel_id="youtube-acme", *, mode=0o700, key=True, 
     return credentials
 
 
-def test_all_green(tmp_path, home):
+def test_all_green(tmp_path, home, monkeypatch):
+    import doctor
+
     channel_md = make_channel(tmp_path)
     ready_credentials(home)
+    monkeypatch.setattr(doctor, "probe_write", sandbox_refuses)
 
     checks = run(channel_md)
 
     assert all(check["ok"] for check in checks.values()), checks
     assert checks["youtube-quota"]["detail"] == "10000 units left today"
     assert checks["youtube-search-quota"]["detail"] == "100 searches left today"
+
+
+def sandbox_refuses(directory):
+    raise PermissionError("sandbox: write denied")
 
 
 def test_missing_credentials_dir_has_one_fix(tmp_path, home):
@@ -290,3 +297,45 @@ def test_readable_oauth_files_fail(tmp_path, home):
     (credentials / "youtube.token.json").chmod(0o644)
 
     assert run(channel_md)["oauth-files-private"]["ok"] is False
+
+
+def test_writable_decisions_dir_fails_with_the_exact_sandbox_rule(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+
+    checks = run(channel_md)
+
+    from approval_queue import decisions_root
+
+    decisions = decisions_root()
+    assert checks["decisions-protected"]["ok"] is False
+    assert str(decisions) in checks["decisions-protected"]["fix"]
+    assert f"Edit(/{decisions}/**)" in checks["decisions-protected"]["fix"]
+    assert list(decisions.iterdir()) == []
+
+
+def test_decisions_dir_the_agent_cannot_write_passes(tmp_path, home, monkeypatch):
+    import doctor
+
+    channel_md = make_channel(tmp_path)
+
+    def refused(directory):
+        raise PermissionError("sandbox: write denied")
+
+    monkeypatch.setattr(doctor, "probe_write", refused)
+
+    assert run(channel_md)["decisions-protected"]["ok"] is True
+
+
+def test_only_a_refused_write_counts_as_protected(tmp_path, home, monkeypatch):
+    import doctor
+
+    channel_md = make_channel(tmp_path)
+
+    def disk_full(directory):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(doctor, "probe_write", disk_full)
+
+    check = run(channel_md)["decisions-protected"]
+    assert check["ok"] is False
+    assert "No space left" in check["detail"]

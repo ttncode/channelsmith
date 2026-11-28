@@ -166,7 +166,7 @@ def faq_answers_by_key(channel_dir: Path) -> dict[str, str]:
             item["payload"]["answer"]
         ).strip()
         for item in approval_queue.items(channel_dir, kind="faq", status="approved")
-        if item.get("confirmed_by") == CONFIRMED_BY
+        if approval_queue.owner_decision(Path(item["path"]), item)
     }
 
 
@@ -360,6 +360,7 @@ def check_postable(channel_md: Path, item: dict, item_path: Path) -> None:
         raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
     approval_queue.approved_payload(item, item_path)
     if item.get("confirmed_by") == CONFIRMED_BY:
+        approval_queue.require_owner_approval(item_path, item)
         return
     answers = faq_answers_by_key(channel_md.parent)
     faq_only = all(is_faq_reply(reply, answers) for reply in item["payload"]["replies"])
@@ -425,6 +426,7 @@ def moderate_item(item_path: Path, *, client, now: datetime) -> dict:
     if item.get("kind") != "moderation" or not approved:
         raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
     approval_queue.approved_payload(item, item_path)
+    approval_queue.require_owner_approval(item_path, item)
     by_status: dict[str, list[str]] = {}
     for suggestion in item["payload"]["suggestions"]:
         by_status.setdefault(suggestion["status"], []).append(suggestion["comment_id"])

@@ -12,6 +12,7 @@ import publish
 import pytest
 import yaml
 from channel_manager import main
+from terminal_approval import owner_decides
 from test_yt_official import FakeYouTube
 
 from providers.manual import MANUAL_COLUMNS
@@ -1116,8 +1117,6 @@ def write_json(path, value):
 
 
 def test_engage_fetch_select_queue_post(workspace, capsys, monkeypatch):
-    import terminal_approval
-    from approval_queue import decide
 
     channel = channel_dir(workspace)
     fake = FakeComments()
@@ -1149,11 +1148,10 @@ def test_engage_fetch_select_queue_post(workspace, capsys, monkeypatch):
     )
     run(capsys, "engage", "queue", "--file", drafts, "--comments", fetched, *start)
     item = output(capsys)["pending"]
-    decide(
+    owner_decides(
         Path(item),
         "approve",
         answer="y",
-        confirmed_by=terminal_approval.CONFIRMED_BY,
         now=datetime(2026, 11, 25, tzinfo=UTC),
     )
     monkeypatch.setattr("engage.SPACING_SECONDS", 0)
@@ -1346,7 +1344,6 @@ def test_manage_queue_then_apply_after_the_owners_approval(
     workspace, capsys, monkeypatch, tmp_path
 ):
     import youtube_manage
-    from approval_queue import decide
 
     start = ["--start", str(channel_dir(workspace))]
     action = tmp_path / "action.yaml"
@@ -1362,7 +1359,7 @@ def test_manage_queue_then_apply_after_the_owners_approval(
     item = output(capsys)["path"]
     assert run(capsys, "manage", "apply", *start) == 0
     assert output(capsys) == {"results": [], "errors": []}
-    decide(Path(item), "approve", answer="y", confirmed_by="terminal", now=datetime.now(UTC))
+    owner_decides(Path(item), "approve", answer="y", now=datetime.now(UTC))
 
     assert run(capsys, "manage", "apply", *start) == 0
     assert output(capsys)["results"][0]["status"] == "published"
@@ -1399,7 +1396,6 @@ def test_queue_add_cannot_make_a_manage_item(workspace, capsys, tmp_path):
 
 
 def test_engage_moderate_runs_every_approved_moderation_item(workspace, capsys, monkeypatch):
-    from approval_queue import decide
     from engage import queue_moderation
 
     class Moderating(FakeComments):
@@ -1418,9 +1414,7 @@ def test_engage_moderate_runs_every_approved_moderation_item(workspace, capsys, 
         [{"comment_id": "h1", "text": "buy now", "status": "rejected"}],
         now=datetime(2026, 11, 25, tzinfo=UTC),
     )
-    decide(
-        item, "approve", answer="y", confirmed_by="terminal", now=datetime(2026, 11, 25, tzinfo=UTC)
-    )
+    owner_decides(item, "approve", answer="y", now=datetime(2026, 11, 25, tzinfo=UTC))
 
     assert run(capsys, "engage", "moderate", "--start", str(channel)) == 0
 
