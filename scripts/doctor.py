@@ -26,14 +26,8 @@ TIKTOK_API = "https://open.tiktokapis.com"
 TIKTOK_APP = "tiktok-app.json"
 TESTING_TOKEN_LIFETIME = timedelta(days=7)
 YUTU_INSTALL = "install yutu v0.11.1 (npm i -g @eat-pray-ai/yutu@0.11.1)"
-# The faceless pipeline's tools (design §8.5 step 2) and the fix for each one missing.
-RENDER_TOOLS = {
-    "ffmpeg": "install ffmpeg with your package manager (e.g. sudo apt install ffmpeg)",
-    "ffprobe": "install ffmpeg with your package manager; ffprobe ships with it",
-    "npx": "install Node.js 22 or newer; hyperframes runs through npx",
-    "whisperx": "pipx install whisperx",
-    "uv": "install uv (https://docs.astral.sh/uv/); it runs the TTS engine",
-}
+FFPROBE_INSTALL = "install ffmpeg with your package manager; ffprobe ships with it"
+FFMPEG_INSTALL = "install ffmpeg with your package manager (e.g. sudo apt install ffmpeg)"
 REACH_TIMEOUT_SECONDS = 5
 
 
@@ -67,15 +61,15 @@ def run_checks(
         checks += youtube_checks(credentials, find_workspace(channel_md), now)
     if profile["providers"]["transcripts"] == "auto":
         checks.append(tool_check("transcript-tool", "yt-dlp", which))
-    if profile["presentation"] == "faceless":
-        checks += [
-            tool_check(f"tool-{tool}", tool, which, fix) for tool, fix in RENDER_TOOLS.items()
-        ]
+    # `publish queue` reads the video's length with ffprobe.
+    checks.append(tool_check("tool-ffprobe", "ffprobe", which, FFPROBE_INSTALL))
     if profile["platform"] == "youtube":
         checks.append(tool_check("tool-yutu", "yutu", which, YUTU_INSTALL))
         checks.append(youtube_oauth_check(credentials, profile, now))
         checks.append(oauth_files_check(credentials))
     if profile["platform"] == "tiktok":
+        # The TikTok post package gets its cover frame from ffmpeg.
+        checks.append(tool_check("tool-ffmpeg", "ffmpeg", which, FFMPEG_INSTALL))
         checks.append(tiktok_check(reach))
         if (profile.get("publish") or {}).get("tiktok_mode") == "inbox":
             checks.append(tiktok_app_check(credentials))

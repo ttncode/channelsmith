@@ -1,7 +1,7 @@
 """The niche benchmark, transcript-only mode (design §8.5 step 1).
 
 The LLM marks where each video's intro ends and its payoff lands (`marks`); code computes
-every number and the p25/p50/p75/p90 bands QC warns against.
+every number and the p25/p50/p75/p90 bands the owner reads as a brief.
 """
 
 import csv
@@ -30,7 +30,7 @@ def benchmark_features(reference: dict, marks: dict | None) -> dict | None:
     """One benchmark row, None for a transcript without cues.
 
     `intro_share` and `time_to_first_payoff_s` need the LLM's marks. Words per minute is over
-    the whole length, the same way `measure_render` counts it for a render.
+    the whole length.
     """
     cues = reference["cues"]
     if not cues:

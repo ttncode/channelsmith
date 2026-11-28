@@ -18,7 +18,7 @@ uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/s
 
 ## Fields
 
-`id`, `platform` (`youtube` | `tiktok`), `handle` (starts with `@`), `language` (BCP 47), `regions` (country codes), `presentation` (`faceless` | `on-camera` | `hybrid`), `formats` (`short` ≤ 180 s, `long`), `voice.tts`, `voice.persona`, `voice.wps_measured`, `account`, `auto_approve.replies` (only `[faq]`, off by default), `auto_approve.publish` (`after-batch` | `never`), `notify` (`slack` | `ntfy` | `none`), `providers.research`, `providers.transcripts`, `providers.local_measure`, `credentials`.
+`id`, `platform` (`youtube` | `tiktok`), `handle` (starts with `@`), `language` (BCP 47), `regions` (country codes), `presentation` (`faceless` | `on-camera` | `hybrid`), `formats` (`short` ≤ 180 s, `long`), `voice.persona`, `account`, `auto_approve.replies` (only `[faq]`, off by default), `auto_approve.publish` (`after-batch` | `never`), `notify` (`slack` | `ntfy` | `none`), `providers.research`, `providers.transcripts`, `credentials`.
 
 ## Steps
 

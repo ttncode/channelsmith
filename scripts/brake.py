@@ -1,6 +1,6 @@
 """The safety brake (design §5.2): one file per channel that stops its autopilot jobs.
 
-Code sets it on a QC failure, policy flag, quota error or token error during an autopilot run.
+Code sets it on a policy flag, quota error or token error during an autopilot run.
 Only the owner clears it, in their own terminal (touchpoint O3). The first reason is kept.
 """
 

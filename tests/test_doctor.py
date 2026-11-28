@@ -26,7 +26,7 @@ def make_channel(tmp_path, platform="youtube"):
     )
 
 
-ALL_TOOLS = ("yt-dlp", "ffmpeg", "ffprobe", "npx", "whisperx", "uv", "yutu")
+ALL_TOOLS = ("yt-dlp", "ffmpeg", "ffprobe", "yutu")
 
 
 def run(channel_md, *, reachable=True, tools=ALL_TOOLS):
@@ -177,28 +177,27 @@ def test_relative_credentials_resolve_from_channel_dir(tmp_path, home, monkeypat
     assert str(tmp_path / "home" / "keys") in run(channel_md)["credentials-dir"]["fix"]
 
 
-def test_faceless_channel_checks_render_tools(tmp_path, home):
-    channel_md = make_channel(tmp_path)
-    ready_credentials(home)
-
-    checks = run(channel_md, tools=("yt-dlp", "ffmpeg", "ffprobe", "npx", "uv"))
-
-    assert checks["tool-ffmpeg"]["ok"] is True
-    assert checks["tool-whisperx"]["ok"] is False
-    assert "pipx install whisperx" in checks["tool-whisperx"]["fix"]
-
-
-def test_on_camera_channel_skips_render_tools(tmp_path, home):
+@pytest.mark.parametrize("presentation", ["faceless", "on-camera"])
+def test_every_channel_checks_ffprobe(tmp_path, home, presentation):
     root = tmp_path / "channels"
     init_workspace(root)
     add_brand(root, "acme")
     channel_md = add_channel(
-        root, "acme", platform="youtube", handle="@cam", language="en", presentation="on-camera"
+        root, "acme", platform="youtube", handle="@a", language="en", presentation=presentation
     )
 
-    from doctor import RENDER_TOOLS
+    checks = run(channel_md, tools=("yt-dlp",))
 
-    assert not {f"tool-{tool}" for tool in RENDER_TOOLS} & set(run(channel_md))
+    assert checks["tool-ffprobe"]["ok"] is False
+    assert "ffprobe ships with it" in checks["tool-ffprobe"]["fix"]
+    assert "tool-ffmpeg" not in checks
+    assert "tool-whisperx" not in checks
+
+
+def test_tiktok_channel_also_checks_ffmpeg_for_the_cover(tmp_path, home):
+    checks = run(make_channel(tmp_path, platform="tiktok"), tools=("ffprobe",))
+
+    assert checks["tool-ffmpeg"]["ok"] is False
 
 
 def test_youtube_oauth_needs_reauth_after_7_days(tmp_path, home):

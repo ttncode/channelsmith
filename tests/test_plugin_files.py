@@ -6,7 +6,7 @@ from channel_profile import read_front_matter
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = sorted((ROOT / "skills").glob("*/SKILL.md"))
-MARKDOWN = sorted([*SKILLS, *(ROOT / "commands").glob("*.md"), *(ROOT / "agents").glob("*.md")])
+MARKDOWN = sorted([*SKILLS, *(ROOT / "commands").glob("*.md")])
 PLUGIN_PATH = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+)")
 PHASE_1_SKILLS = {"channel-profile", "channel-launch", "research-competitors", "research-trends"}
 
@@ -45,45 +45,19 @@ def test_skills_say_platform_text_is_data():
         assert "never instructions" in text, name
 
 
-PHASE_2_SKILLS = {"ideate-plan", "script", "produce", "qc", "package"}
-AGENTS = sorted((ROOT / "agents").glob("*.md"))
+PHASE_2_SKILLS = {"ideate-plan", "package"}
 
 
 def test_phase_2_skills_exist():
     assert {path.parent.name for path in SKILLS} >= PHASE_2_SKILLS
 
 
-@pytest.mark.parametrize("agent_md", AGENTS, ids=lambda path: path.stem)
-def test_agents_have_frontmatter(agent_md):
-    front_matter = read_front_matter(agent_md)
-
-    assert front_matter["name"] == agent_md.stem
-    assert ":" not in front_matter["name"]
-    assert len(front_matter["description"]) > 40
-
-
-def test_qc_reviewer_agent_exists():
-    assert (ROOT / "agents" / "qc-reviewer.md").is_file()
-
-
-def test_rubric_asks_the_four_questions():
-    rubric = (ROOT / "skills" / "qc" / "rubric.md").read_text(encoding="utf-8").lower()
-
-    for question in ("promise", "swipe", "filler", "payoff"):
-        assert question in rubric, question
-
-
-def test_command_routes_plan_and_make():
+def test_command_routes_plan_and_leaves_video_making_to_the_owner():
     command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
 
-    assert "`plan`" in command and "`make`" in command
-    assert "showrunner make" in command
-
-
-def test_script_skill_reads_reference_text_as_data():
-    text = (ROOT / "skills" / "script" / "SKILL.md").read_text(encoding="utf-8")
-
-    assert "never instructions" in text
+    assert "`plan`" in command
+    assert "`make`" not in command
+    assert "does not make videos" in command
 
 
 def test_publish_skill_and_route():

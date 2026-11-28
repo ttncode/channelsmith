@@ -95,7 +95,7 @@ def test_chunk_plan(size, plan):
 
 def test_inbox_upload_and_status(tmp_path):
     write_credentials(tmp_path)
-    video = tmp_path / "final.mp4"
+    video = tmp_path / "video.mp4"
     video.write_bytes(b"x" * 1000)
     fake = FakeTikTok()
     client = TikTokClient(tmp_path, http=fake, now=lambda: NOW)
@@ -117,7 +117,7 @@ def test_inbox_upload_and_status(tmp_path):
 
 def test_pending_share_limit_is_explained(tmp_path):
     write_credentials(tmp_path)
-    video = tmp_path / "final.mp4"
+    video = tmp_path / "video.mp4"
     video.write_bytes(b"x")
 
     with pytest.raises(ProviderError, match="5 pending shares"):
@@ -159,7 +159,7 @@ def test_exchange_code_stores_the_token(tmp_path):
 
 
 def test_write_package(tmp_path):
-    final = tmp_path / "final.mp4"
+    final = tmp_path / "video.mp4"
     final.write_bytes(b"video")
     covers = []
 
@@ -186,7 +186,7 @@ def test_multi_chunk_upload_sends_every_byte(tmp_path, monkeypatch):
 
     monkeypatch.setattr(tiktok_publish, "MAX_CHUNK", 400)
     write_credentials(tmp_path)
-    video = tmp_path / "final.mp4"
+    video = tmp_path / "video.mp4"
     video.write_bytes(bytes(range(256)) * 4)
     fake = FakeTikTok(put_codes=(206, 201))
 
@@ -199,7 +199,7 @@ def test_multi_chunk_upload_sends_every_byte(tmp_path, monkeypatch):
 
 def test_refused_chunk_raises(tmp_path):
     write_credentials(tmp_path)
-    video = tmp_path / "final.mp4"
+    video = tmp_path / "video.mp4"
     video.write_bytes(b"x" * 10)
 
     with pytest.raises(ProviderError, match="HTTP 416"):
@@ -210,7 +210,7 @@ def test_refused_chunk_raises(tmp_path):
 
 def test_empty_video_refused(tmp_path):
     write_credentials(tmp_path)
-    video = tmp_path / "final.mp4"
+    video = tmp_path / "video.mp4"
     video.write_bytes(b"")
 
     with pytest.raises(ProviderError, match="empty"):

@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import doctor
+import publish
 import pytest
 import showrunner
 import yaml
@@ -498,17 +499,6 @@ def write_reference(root, video_id, seconds=20.0):
     path.write_text(json.dumps(reference), encoding="utf-8")
 
 
-def write_idea_script(root, voiceover="This tree is older than the pyramids."):
-    path = channel_dir(root) / "scripts" / "2026-12-01-trees" / "script.md"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "---\nidea_id: 2026-12-01-trees\nformat: short\ntitle: Trees\n---\n"
-        f"| time | voiceover | on-screen | visual |\n|---|---|---|---|\n| 0:00 | {voiceover} | Old | tree |\n",
-        encoding="utf-8",
-    )
-    return path
-
-
 def test_features_writes_csv(workspace, capsys):
     write_reference(workspace, "a")
 
@@ -518,43 +508,6 @@ def test_features_writes_csv(workspace, capsys):
     assert result["rows"][0]["video_id"] == "a"
     assert result["low_confidence"] == {"short": True, "long": True}
     assert (channel_dir(workspace) / "research" / "script-features.csv").is_file()
-
-
-def test_lint_writes_check(workspace, capsys):
-    write_idea_script(workspace)
-    write_reference(workspace, "a")
-
-    run(capsys, "lint", "2026-12-01-trees", "--start", str(channel_dir(workspace)))
-
-    assert output(capsys)["status"] == "pass"
-    assert (channel_dir(workspace) / "scripts" / "2026-12-01-trees" / "script.check.json").is_file()
-
-
-def test_listen_writes_first_wps(workspace, capsys, tmp_path):
-    write_idea_script(workspace, voiceover="Trees talk.")
-    words = {
-        "word_segments": [
-            {"word": "Trees", "start": 0.0, "end": 0.5},
-            {"word": "talk.", "start": 0.5, "end": 1.0},
-        ]
-    }
-    (tmp_path / "w.json").write_text(json.dumps(words), encoding="utf-8")
-
-    run(
-        capsys,
-        "listen",
-        "2026-12-01-trees",
-        "--whisperx-json",
-        str(tmp_path / "w.json"),
-        "--start",
-        str(channel_dir(workspace)),
-    )
-
-    result = output(capsys)
-    assert result["wer"] == 0.0
-    assert result["wps_written"] == 2.0
-    run(capsys, "profile", "--start", str(channel_dir(workspace)))
-    assert output(capsys)["voice"]["wps_measured"] == 2.0
 
 
 def test_benchmark_uses_outliers_of_the_format(workspace, capsys):
@@ -571,61 +524,6 @@ def test_benchmark_uses_outliers_of_the_format(workspace, capsys):
     assert bands["n"] == 1
     assert bands["low_confidence"] is True
     assert (research / "benchmark" / "short" / "benchmark.yaml").is_file()
-
-
-def test_qc_reads_inputs_file(workspace, capsys):
-    render_dir = channel_dir(workspace) / "renders" / "2026-12-01-trees"
-    render_dir.mkdir(parents=True)
-    write_idea_script(workspace)
-    measure = {
-        "duration_s": 20.0,
-        "width": 1080,
-        "height": 1920,
-        "first_word_s": 0.1,
-        "tail_s": 0.4,
-        "gaps": [],
-        "wer": 0.0,
-        "words_per_minute": 150.0,
-        "integrated_lufs": -14.0,
-        "true_peak_dbtp": -2.0,
-        "check_errors": 0,
-    }
-    (render_dir / "measure.json").write_text(json.dumps(measure), encoding="utf-8")
-    (render_dir / "qc-inputs.yaml").write_text(
-        "verdicts: {captions_safe_zone: pass, originality: pass, policy: pass}\n", encoding="utf-8"
-    )
-
-    run(capsys, "qc", "2026-12-01-trees", "--start", str(channel_dir(workspace)))
-
-    assert output(capsys)["status"] == "pass"
-    assert (render_dir / "qc-report.md").is_file()
-
-
-def test_review_check_drops_unanchored(workspace, capsys, tmp_path):
-    render_dir = channel_dir(workspace) / "renders" / "2026-12-01-trees"
-    render_dir.mkdir(parents=True)
-    (render_dir / "words.json").write_text(
-        json.dumps([{"word": "a", "start": 1.0, "end": 1.2}]), encoding="utf-8"
-    )
-    claims = [
-        {"timestamp": 1.1, "reason": "r", "cut": "c"},
-        {"timestamp": 9.0, "reason": "r", "cut": "c"},
-    ]
-    (tmp_path / "claims.json").write_text(json.dumps(claims), encoding="utf-8")
-
-    run(
-        capsys,
-        "review-check",
-        "2026-12-01-trees",
-        "--claims",
-        str(tmp_path / "claims.json"),
-        "--start",
-        str(channel_dir(workspace)),
-    )
-
-    result = output(capsys)
-    assert len(result["kept"]) == 1
-    assert len(result["dropped"]) == 1
 
 
 def test_ideas_add_list_status(workspace, capsys):
@@ -653,161 +551,6 @@ def test_ideas_add_list_status(workspace, capsys):
     run(capsys, "ideas", "list", "--status", "approved", "--start", start)
 
     assert [idea["id"] for idea in output(capsys)["ideas"]] == [idea_id]
-
-
-def test_make_runs_pipeline_and_qc(workspace, capsys, monkeypatch):
-    write_idea_script(workspace)
-
-    def fake_produce(script_path, *, profile, runner=None):
-        render_dir = script_path.parents[2] / "renders" / "2026-12-01-trees"
-        render_dir.mkdir(parents=True, exist_ok=True)
-        measure = {
-            "duration_s": 10.0,
-            "width": 1080,
-            "height": 1920,
-            "first_word_s": 0.1,
-            "tail_s": 0.3,
-            "gaps": [],
-            "wer": 0.0,
-            "integrated_lufs": -14.0,
-            "true_peak_dbtp": -2.0,
-            "check_errors": 0,
-        }
-        (render_dir / "measure.json").write_text(json.dumps(measure), encoding="utf-8")
-        return {"render_dir": str(render_dir), "measure": measure}
-
-    monkeypatch.setattr(showrunner, "produce_faceless", fake_produce)
-
-    assert run(capsys, "make", "2026-12-01-trees", "--start", str(channel_dir(workspace))) == 0
-    result = output(capsys)
-    assert result["qc"]["status"] == "fail"
-    assert {fail["check"] for fail in result["qc"]["hard_fails"]} == {
-        "captions_safe_zone",
-        "originality",
-        "policy",
-    }
-
-
-def test_chapters_keep_silent_beats_aligned(workspace, capsys, monkeypatch):
-    path = channel_dir(workspace) / "scripts" / "2026-12-01-trees" / "script.md"
-    path.parent.mkdir(parents=True)
-    rows = "\n".join(
-        f"| 0:00 | {voice} | {label} | |"
-        for voice, label in [
-            ("one", "A"),
-            ("", "Card"),
-            ("three", "C"),
-            ("four", "D"),
-            ("five", "E"),
-        ]
-    )
-    path.write_text(
-        "---\nidea_id: 2026-12-01-trees\nformat: long\ntitle: T\n---\n"
-        f"| time | voiceover | on-screen | visual |\n|---|---|---|---|\n{rows}\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(showrunner, "ffprobe_json", lambda wav: {"format": {"duration": "20"}})
-
-    run(capsys, "chapters", "2026-12-01-trees", "--start", str(channel_dir(workspace)))
-
-    assert output(capsys)["chapters"] == ["0:00 A", "0:20 C", "0:40 D", "1:00 E"]
-
-
-@pytest.mark.parametrize("command", ["lint", "qc", "review-check"])
-def test_idea_id_with_path_parts_refused(workspace, capsys, tmp_path, command):
-    extra = ["--claims", str(tmp_path / "c.json")] if command == "review-check" else []
-
-    assert run(capsys, command, "../../escape", *extra, "--start", str(channel_dir(workspace))) == 2
-    assert "idea id" in output(capsys)["error"]
-
-
-def test_front_matter_idea_id_must_match_folder(workspace, capsys):
-    path = write_idea_script(workspace)
-    path.write_text(
-        path.read_text(encoding="utf-8").replace(
-            "idea_id: 2026-12-01-trees", "idea_id: 2026-12-02-other"
-        ),
-        encoding="utf-8",
-    )
-
-    assert run(capsys, "lint", "2026-12-01-trees", "--start", str(channel_dir(workspace))) == 2
-    assert "must match" in output(capsys)["error"]
-
-
-def test_qc_inputs_with_nulls(workspace, capsys):
-    render_dir = channel_dir(workspace) / "renders" / "2026-12-01-trees"
-    render_dir.mkdir(parents=True)
-    write_idea_script(workspace)
-    (render_dir / "measure.json").write_text(json.dumps({"duration_s": 5.0}), encoding="utf-8")
-    (render_dir / "qc-inputs.yaml").write_text("verdicts:\nintentional_gaps:\n", encoding="utf-8")
-
-    assert run(capsys, "qc", "2026-12-01-trees", "--start", str(channel_dir(workspace))) == 0
-    assert output(capsys)["status"] == "fail"
-
-
-def test_make_refuses_on_camera(workspace, capsys):
-    run(
-        capsys,
-        "init",
-        "--root",
-        str(workspace),
-        "--brand",
-        "acme",
-        "--platform",
-        "tiktok",
-        "--handle",
-        "@cam",
-        "--language",
-        "en",
-        "--presentation",
-        "on-camera",
-    )
-    tiktok = workspace / "brands" / "acme" / "channels" / "tiktok-cam"
-    script = tiktok / "scripts" / "2026-12-01-trees" / "script.md"
-    script.parent.mkdir(parents=True)
-    script.write_text(write_idea_script(workspace).read_text(encoding="utf-8"), encoding="utf-8")
-
-    assert run(capsys, "make", "2026-12-01-trees", "--start", str(tiktok)) == 2
-    assert "faceless" in output(capsys)["error"]
-
-
-def test_voice_command_prepares_the_voice(workspace, capsys, monkeypatch):
-    write_idea_script(workspace)
-    seen = {}
-
-    def fake_prepare(script_path, *, profile, runner=None):
-        seen["script"] = script_path
-        return {
-            "render_dir": "r",
-            "voice": "v.wav",
-            "words": [{"word": "a"}],
-            "steps": ["tts"],
-            "script": {},
-        }
-
-    monkeypatch.setattr(showrunner, "prepare_voice", fake_prepare)
-
-    run(capsys, "voice", "2026-12-01-trees", "--start", str(channel_dir(workspace)))
-
-    assert output(capsys) == {"render_dir": "r", "voice": "v.wav", "words": 1, "steps": ["tts"]}
-    assert seen["script"].name == "script.md"
-
-
-def test_listen_defaults_to_the_voice_transcript(workspace, capsys):
-    write_idea_script(workspace, voiceover="Trees talk.")
-    render_dir = channel_dir(workspace) / "renders" / "2026-12-01-trees"
-    render_dir.mkdir(parents=True)
-    words = {
-        "word_segments": [
-            {"word": "Trees", "start": 0.0, "end": 0.5},
-            {"word": "talk.", "start": 0.5, "end": 1.0},
-        ]
-    }
-    (render_dir / "voice.json").write_text(json.dumps(words), encoding="utf-8")
-
-    run(capsys, "listen", "2026-12-01-trees", "--start", str(channel_dir(workspace)))
-
-    assert output(capsys)["wer"] == 0.0
 
 
 def test_transcript_import(workspace, capsys, tmp_path):
@@ -877,17 +620,20 @@ def test_marks_must_be_a_mapping(workspace, capsys, tmp_path):
     assert "marks" in output(capsys)["error"]
 
 
+@pytest.fixture(autouse=True)
+def video_length(monkeypatch):
+    answer = json.dumps({"format": {"duration": "45.0"}})
+    monkeypatch.setattr(
+        publish, "default_probe", lambda argv: subprocess.CompletedProcess(argv, 0, answer, "")
+    )
+
+
 def ready_to_publish(root):
     channel = channel_dir(root)
     idea = "2026-12-01-trees"
-    (channel / "scripts" / idea).mkdir(parents=True, exist_ok=True)
-    (channel / "scripts" / idea / "script.check.json").write_text(
-        '{"status": "pass"}', encoding="utf-8"
-    )
-    render = channel / "renders" / idea
+    render = channel / "videos" / idea
     render.mkdir(parents=True, exist_ok=True)
-    (render / "qc-report.json").write_text('{"status": "pass"}', encoding="utf-8")
-    (render / "final.mp4").write_bytes(b"v")
+    (render / "video.mp4").write_bytes(b"v")
     (render / "package.yaml").write_text(
         yaml.safe_dump({"title": "T", "category_id": 27, "ai_disclosure": False}), encoding="utf-8"
     )
@@ -895,8 +641,6 @@ def ready_to_publish(root):
 
 
 def test_publish_queue_batch_run(workspace, capsys, monkeypatch):
-    import publish
-
     idea = ready_to_publish(workspace)
     start = str(channel_dir(workspace))
     monkeypatch.setattr(
@@ -982,8 +726,6 @@ def test_mcp_config_written(workspace, capsys):
 
 
 def test_publish_run_continues_after_an_unexpected_error(workspace, capsys, monkeypatch):
-    import publish
-
     idea = ready_to_publish(workspace)
     start = str(channel_dir(workspace))
     run(capsys, "publish", "queue", idea, "--start", start)
@@ -1062,6 +804,7 @@ def test_publish_record_for_an_unknown_idea(workspace, capsys):
 
 LONG = "vidlong0001"
 SHORT = "vidshort001"
+VIDEO_SECONDS = {"long": 1000.0, "short": 45.0}
 
 
 class FakeAnalytics:
@@ -1108,20 +851,9 @@ def publish_video(channel, idea, video_id, go_live, fmt):
         "status": "published",
         "video_id": video_id,
         "go_live_at": go_live,
+        "duration_s": VIDEO_SECONDS[fmt],
     }
     (channel / "published" / f"{idea}.yaml").write_text(yaml.safe_dump(record), encoding="utf-8")
-    script = channel / "scripts" / idea
-    script.mkdir(parents=True, exist_ok=True)
-    (script / "script.md").write_text(
-        f"---\nidea_id: {idea}\nformat: {fmt}\n---\n\n| time | voiceover | on-screen | visual |\n|---|---|---|---|\n"
-        "| 0:00 | Hook | | |\n| 0:20 | Long setup | | |\n",
-        encoding="utf-8",
-    )
-    render = channel / "renders" / idea
-    render.mkdir(parents=True, exist_ok=True)
-    (render / "measure.json").write_text(
-        json.dumps({"duration_s": 100.0, "gaps": []}), encoding="utf-8"
-    )
 
 
 def test_pull_writes_the_week_and_due_curves_once(workspace, capsys, monkeypatch):
@@ -1181,7 +913,7 @@ def test_dropoffs_report_lists_each_drop_with_an_empty_label(workspace, capsys):
     report = (channel / "analytics" / "dropoffs-2026-W48.md").read_text(encoding="utf-8")
     assert result["videos"] == 4
     assert f"## {LONG} 2026-11-04-v" in report
-    assert "- 0:30 beat 2 “Long setup”" in report
+    assert "- 5:00 — fell" in report
     assert report.count("label:") == 1
 
     run(capsys, "analyze", "dropoffs", "--week", "2026-W49", "--start", str(channel))
@@ -1278,38 +1010,7 @@ def test_video_waiting_for_a_baseline_is_analysed_later(workspace, capsys):
     result = dropoffs(capsys, channel, "2026-W48")
 
     assert result["videos"] == 4
-    assert "- 0:30 beat 2" in (channel / "analytics" / "dropoffs-2026-W48.md").read_text(
-        encoding="utf-8"
-    )
-
-
-def test_unreadable_measure_waits(workspace, capsys):
-    channel = channel_dir(workspace)
-    four_curves(channel)
-    (channel / "renders" / "2026-11-04-v" / "measure.json").write_text("{oops", encoding="utf-8")
-
-    waiting = dropoffs(capsys, channel, "2026-W48")["waiting"]
-
-    assert {"video_id": LONG, "reason": "no readable duration in measure.json"} in waiting
-
-
-def test_drops_use_the_rendered_beat_timing(workspace, capsys):
-    import wave
-
-    channel = channel_dir(workspace)
-    four_curves(channel)
-    audio = channel / "renders" / "2026-11-04-v" / "audio"
-    audio.mkdir(parents=True)
-    for index, seconds in ((1, 35), (2, 40)):
-        with wave.open(str(audio / f"beat-{index}.wav"), "wb") as file:
-            file.setnchannels(1)
-            file.setsampwidth(2)
-            file.setframerate(8000)
-            file.writeframes(b"\0\0" * 8000 * seconds)
-
-    dropoffs(capsys, channel, "2026-W48")
-
-    assert "- 0:30 beat 1 “Hook”" in (channel / "analytics" / "dropoffs-2026-W48.md").read_text(
+    assert "- 5:00 — fell" in (channel / "analytics" / "dropoffs-2026-W48.md").read_text(
         encoding="utf-8"
     )
 
@@ -1594,3 +1295,42 @@ def test_second_fetch_keeps_the_triage(workspace, capsys, monkeypatch):
     run(capsys, "engage", "fetch", "--start", str(channel))
 
     assert json.loads(path.read_text(encoding="utf-8"))["comments"][0]["category"] == "question"
+
+
+def test_record_without_a_length_waits(workspace, capsys):
+    channel = channel_dir(workspace)
+    four_curves(channel)
+    record = channel / "published" / "2026-11-04-v.yaml"
+    record.write_text(
+        record.read_text(encoding="utf-8").replace("duration_s: 1000.0\n", ""), encoding="utf-8"
+    )
+
+    waiting = dropoffs(capsys, channel, "2026-W48")["waiting"]
+
+    assert {"video_id": LONG, "reason": "no length in its publish record"} in waiting
+
+
+def test_publish_queue_refuses_an_idea_id_with_path_parts(workspace, capsys):
+    start = str(channel_dir(workspace))
+
+    assert run(capsys, "publish", "queue", "../../escape", "--start", start) == 2
+    assert "idea id" in output(capsys)["error"]
+
+
+@pytest.mark.parametrize("length", [None, "'600'"])
+def test_pull_skips_a_record_without_a_usable_length(workspace, capsys, monkeypatch, length):
+    channel = channel_dir(workspace)
+    publish_video(channel, "2026-11-01-old", LONG, "2026-11-02T15:00:00Z", "long")
+    record = channel / "published" / "2026-11-01-old.yaml"
+    line = f"duration_s: {length}\n" if length else ""
+    record.write_text(
+        record.read_text(encoding="utf-8").replace("duration_s: 1000.0\n", line), encoding="utf-8"
+    )
+    monkeypatch.setattr(showrunner, "analytics_client", lambda channel_md: FakeAnalytics())
+    monkeypatch.setattr(showrunner, "utc_now", lambda: datetime(2026, 11, 30, tzinfo=UTC))
+
+    assert run(capsys, "analyze", "pull", "--week", "2026-W48", "--start", str(channel)) == 0
+
+    assert output(capsys)["skipped"] == [
+        {"video_id": LONG, "reason": "no length in its publish record"}
+    ]

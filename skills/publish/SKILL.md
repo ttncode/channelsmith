@@ -1,6 +1,6 @@
 ---
 name: publish
-description: Publish approved showrunner videos — queue finished renders that passed lint and QC, batch the week for the owner's approval, upload to YouTube through yutu, and hand TikTok videos over as a package or an inbox draft; log every post. Use for /channel publish, after the weekly batch is approved, or when the owner asks what is scheduled.
+description: Publish approved showrunner videos — queue the owner's finished videos, batch the week for the owner's approval, upload to YouTube through yutu, and hand TikTok videos over as a package or an inbox draft; log every post. Use for /channel publish, after the weekly batch is approved, or when the owner asks what is scheduled.
 ---
 
 # Publish
@@ -15,15 +15,15 @@ Nothing goes public without the owner's approval (design principle 3). The owner
 
 ## 1. Queue
 
-For every produced idea with a `renders/<idea-id>/package.yaml` (the `package` skill writes it):
+The plugin does not make videos. The owner puts the finished file at `videos/<idea-id>/video.mp4`; mark the idea with `showrunner ideas status <idea-id> ready`. For every ready idea with a `videos/<idea-id>/package.yaml` (the `package` skill writes it):
 
-`showrunner publish queue <idea-id>` — refused unless `script.check.json` passed, QC passed (or an override is recorded in `qc-report.md`), `final.mp4` exists and `package.yaml` is valid. Each refusal names its gate: fix that, don't work around it. The item pins `final.mp4` by SHA-256; a video changed after approval is refused at posting time.
+`showrunner publish queue <idea-id>` — refused unless `video.mp4` exists and `package.yaml` is valid. Each refusal names what is missing: fix that, don't work around it. The item records the video's length and pins `video.mp4` by SHA-256; a video changed after approval is refused at posting time.
 
 After a failed YouTube upload, the idea is queued again only with `--retry`, once the owner has checked YouTube Studio that no copy went up.
 
 ## 2. Batch
 
-`showrunner publish batch --week YYYY-Www` lists every pending publish item in one decision. The owner sees it in `/channel approve` with each item's QC report and review (design §8.5 step 6).
+`showrunner publish batch --week YYYY-Www` lists every pending publish item in one decision. The owner sees it in `/channel approve` with each item's title, privacy, schedule, AI disclosure, length and file.
 
 - `auto_approve.publish: after-batch`: approving the batch approves every item it lists.
 - `auto_approve.publish: never`: the owner also approves each item.

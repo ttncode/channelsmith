@@ -81,3 +81,13 @@ def test_backlog_must_be_a_list(tmp_path):
 
     with pytest.raises(ValueError, match="list"):
         list_ideas(tmp_path)
+
+
+def test_ready_marks_the_owners_video_in_place_and_produced_is_gone(tmp_path):
+    idea = add_idea(
+        tmp_path, title="Trees", pillar="Hub", format="short", target_date="2026-12-01", source="s"
+    )
+
+    assert set_status(tmp_path, idea["id"], "ready")["status"] == "ready"
+    with pytest.raises(ValueError, match="status"):
+        set_status(tmp_path, idea["id"], "produced")
