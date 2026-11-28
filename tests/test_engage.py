@@ -1,5 +1,6 @@
 import io
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 import yaml
@@ -81,7 +82,7 @@ class FakeComments:
     def __init__(self, fail_after=None):
         self.posted, self.moderated, self.fail_after = [], [], fail_after
 
-    def reply(self, parent_id, text):
+    def reply(self, parent_id, text, *, quote):
         if self.fail_after is not None and len(self.posted) >= self.fail_after:
             from providers import ProviderError
 
@@ -367,10 +368,10 @@ def test_interrupted_post_resumes_without_reposting(tmp_path, home):
     approve(path)
 
     class Interrupted(FakeComments):
-        def reply(self, parent_id, text):
+        def reply(self, parent_id, text, *, quote):
             if self.posted:
                 raise KeyboardInterrupt
-            return super().reply(parent_id, text)
+            return super().reply(parent_id, text, quote=quote)
 
     first = Interrupted()
     with pytest.raises(KeyboardInterrupt):
@@ -624,10 +625,10 @@ def test_second_post_started_during_the_first_posts_nothing(tmp_path, home):
     approve(path)
 
     class Raced(FakeComments):
-        def reply(self, parent_id, text):
+        def reply(self, parent_id, text, *, quote):
             with pytest.raises(ValueError, match="already being posted"):
                 post_replies(channel_md, path, client=self, now=NOW, sleep=lambda s: None)
-            return super().reply(parent_id, text)
+            return super().reply(parent_id, text, quote=quote)
 
     client = Raced()
     post_replies(channel_md, path, client=client, now=NOW, sleep=lambda s: None)
@@ -694,10 +695,10 @@ def test_quota_error_stops_the_run_and_leaves_the_other_batches_approved(tmp_pat
         approve(path)
 
     class QuotaAfterFirst(FakeComments):
-        def reply(self, parent_id, text):
+        def reply(self, parent_id, text, *, quote):
             if self.posted:
                 raise ProviderError("YouTube quota spent for today")
-            return super().reply(parent_id, text)
+            return super().reply(parent_id, text, quote=quote)
 
     with pytest.raises(ProviderError, match="quota"):
         post_approved(channel_md, client=QuotaAfterFirst(), now=NOW, sleep=lambda s: None)
@@ -831,3 +832,11 @@ def test_faq_answer_without_an_owner_record_is_no_answer(tmp_path, home):
     decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
 
     assert faq_answers(channel_md.parent) == []
+
+
+def test_faq_auto_approve_stays_off_on_social_channels():
+    from engage import faq_auto_enabled
+
+    profile = {"platform": "bluesky", "auto_approve": {"replies": ["faq"]}}
+
+    assert faq_auto_enabled(Path("/nowhere/channel.md"), profile) is False

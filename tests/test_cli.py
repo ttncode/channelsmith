@@ -1105,7 +1105,7 @@ class FakeComments:
     def held(self, channel_id, status):
         return []
 
-    def reply(self, parent_id, text):
+    def reply(self, parent_id, text, *, quote):
         self.posted.append((parent_id, text))
         return "r1"
 
@@ -1468,3 +1468,227 @@ def test_trends_pull_defaults_to_every_source(workspace, capsys, monkeypatch):
         "wikimedia.org",
         "hn.algolia.com",
     }
+
+
+SOCIAL = {"bluesky": "@inner.bsky.social", "mastodon": "@inner@mastodon.social"}
+
+
+def social_workspace(tmp_path, capsys, platform):
+    root = tmp_path / "social"
+    argv = ["init", "--root", str(root), "--brand", "acme", "--platform", platform]
+    argv += ["--handle", SOCIAL[platform], "--language", "en", "--presentation", "faceless"]
+    assert run(capsys, *argv) == 0
+    capsys.readouterr()
+    return root / "brands" / "acme" / "channels" / f"{platform}-{SOCIAL[platform][1:]}"
+
+
+def owner_types_secret(monkeypatch, secret, typed="mastodon.social"):
+    """The owner's terminal answers with `typed`; the secret itself comes from getpass."""
+    monkeypatch.setattr(channel_manager, "open_terminal", lambda: OwnerTerminal(typed))
+    monkeypatch.setattr(channel_manager.getpass, "getpass", lambda prompt: secret)
+
+
+def saved_secret(channel, name):
+    profile = yaml.safe_load((channel / "channel.md").read_text().split("---")[1])
+    credentials = Path(profile["credentials"]).expanduser() / name
+    return credentials, json.loads(credentials.read_text()) if credentials.is_file() else None
+
+
+def test_auth_bluesky_saves_the_app_password_privately(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, "bluesky")
+    owner_types_secret(monkeypatch, "app-pass")
+    seen = {}
+
+    def sign_in(handle, password):
+        seen["sign_in"] = (handle, password)
+        return {"did": "did:plc:me", "handle": "inner.bsky.social"}
+
+    monkeypatch.setattr(channel_manager, "bluesky_sign_in", sign_in)
+
+    assert run(capsys, "auth", "bluesky", "--start", str(channel)) == 0
+    shown = capsys.readouterr().out
+    path, saved = saved_secret(channel, "bluesky.json")
+    assert seen["sign_in"] == ("inner.bsky.social", "app-pass")
+    assert saved == {"handle": "inner.bsky.social", "app_password": "app-pass"}
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert "app-pass" not in shown
+    assert json.loads(shown)["platform"] == "bluesky"
+
+
+def test_auth_bluesky_for_another_account_saves_nothing(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, "bluesky")
+    owner_types_secret(monkeypatch, "app-pass")
+    monkeypatch.setattr(
+        channel_manager,
+        "bluesky_sign_in",
+        lambda handle, password: {"did": "x", "handle": "other.bsky.social"},
+    )
+
+    assert run(capsys, "auth", "bluesky", "--start", str(channel)) == 2
+    assert "other.bsky.social" in output(capsys)["error"]
+    assert saved_secret(channel, "bluesky.json")[1] is None
+
+
+def test_auth_mastodon_saves_the_token_privately(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, "mastodon")
+    owner_types_secret(monkeypatch, "secret-token")
+    seen = {}
+
+    def verify(instance, token):
+        seen["verify"] = (instance, token)
+        return {"id": "1", "acct": "inner"}
+
+    monkeypatch.setattr(channel_manager, "mastodon_verify", verify)
+
+    assert run(capsys, "auth", "mastodon", "--start", str(channel)) == 0
+    shown = capsys.readouterr().out
+    path, saved = saved_secret(channel, "mastodon.json")
+    assert seen["verify"] == ("mastodon.social", "secret-token")
+    assert saved == {"instance": "mastodon.social", "access_token": "secret-token"}
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert "secret-token" not in shown
+
+
+def test_auth_mastodon_for_another_account_saves_nothing(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, "mastodon")
+    owner_types_secret(monkeypatch, "secret-token")
+    monkeypatch.setattr(
+        channel_manager, "mastodon_verify", lambda instance, token: {"acct": "someone"}
+    )
+
+    assert run(capsys, "auth", "mastodon", "--start", str(channel)) == 2
+    assert saved_secret(channel, "mastodon.json")[1] is None
+
+
+class FakeSocial:
+    def __init__(self):
+        self.posted = []
+
+    def comments(self, *, since):
+        self.since = since
+        return [
+            {
+                "comment_id": "at://did:plc:ann/app.bsky.feed.post/r1",
+                "video_id": "at://did:plc:me/app.bsky.feed.post/p1",
+                "author": "@ann.bsky.social",
+                "text": "Which study is the Stroop effect from?",
+                "published_at": "2026-11-24T08:00:00Z",
+                "like_count": 0,
+            }
+        ]
+
+    def reply(self, comment_id, text, *, quote):
+        self.posted.append((comment_id, text, quote))
+        return "at://did:plc:me/app.bsky.feed.post/new"
+
+
+@pytest.mark.parametrize("platform", ["bluesky", "mastodon"])
+def test_engage_fetch_queue_post_on_a_social_channel(tmp_path, capsys, monkeypatch, platform):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, platform)
+    fake = FakeSocial()
+    monkeypatch.setattr(channel_manager, "social_client", lambda channel_md: fake)
+    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    start = ["--start", str(channel)]
+
+    run(capsys, "engage", "fetch", *start)
+    fetched = output(capsys)["file"]
+    data = json.loads(Path(fetched).read_text(encoding="utf-8"))
+    assert fake.since == datetime(2026, 11, 18, 9, tzinfo=UTC)
+    data["comments"][0].update(category="question", action="reply")
+    write_json(Path(fetched), data)
+    comment_id = data["comments"][0]["comment_id"]
+    drafts = write_json(
+        channel / "comments" / "drafts.json",
+        [{"comment_id": comment_id, "text": "Stroop, 1935: the colour-word test."}],
+    )
+    run(capsys, "engage", "queue", "--file", drafts, "--comments", fetched, *start)
+    item = output(capsys)["pending"]
+    owner_decides(Path(item), "approve", answer="y", now=datetime(2026, 11, 25, tzinfo=UTC))
+    monkeypatch.setattr("engage.SPACING_SECONDS", 0)
+
+    assert run(capsys, "engage", "post", *start) == 0
+    assert output(capsys)["results"][0]["status"] == "published"
+    assert fake.posted == [
+        (
+            comment_id,
+            "Stroop, 1935: the colour-word test.",
+            "Which study is the Stroop effect from?",
+        )
+    ]
+
+
+def test_moderation_is_refused_on_a_social_channel(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, "mastodon")
+
+    assert run(capsys, "engage", "moderate", "--start", str(channel)) == 2
+    assert "mastodon" in output(capsys)["error"]
+
+
+@pytest.mark.parametrize(
+    ("platform", "client_type", "file_name"),
+    [("bluesky", "BlueskyClient", "bluesky.json"), ("mastodon", "MastodonClient", "mastodon.json")],
+)
+def test_each_social_channel_gets_its_own_client_on_the_saved_sign_in(
+    tmp_path, capsys, monkeypatch, platform, client_type, file_name
+):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, platform)
+
+    client = channel_manager.social_client(channel / "channel.md")
+
+    assert type(client).__name__ == client_type
+    assert client.credentials_file == saved_secret(channel, file_name)[0]
+
+
+@pytest.mark.parametrize("platform", ["bluesky", "mastodon"])
+def test_a_refused_sign_in_saves_nothing(tmp_path, capsys, monkeypatch, platform):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, platform)
+    owner_types_secret(monkeypatch, "the-secret")
+
+    def refused(*args):
+        raise channel_manager.ProviderError("AuthFailed: bad")
+
+    monkeypatch.setattr(channel_manager, "bluesky_sign_in", refused)
+    monkeypatch.setattr(channel_manager, "mastodon_verify", refused)
+
+    assert run(capsys, "auth", platform, "--start", str(channel)) == 2
+    shown = capsys.readouterr().out
+    assert "AuthFailed" in shown and "the-secret" not in shown
+    assert saved_secret(channel, f"{platform}.json")[1] is None
+
+
+def test_an_empty_secret_saves_nothing(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, "bluesky")
+    owner_types_secret(monkeypatch, "   ")
+
+    assert run(capsys, "auth", "bluesky", "--start", str(channel)) == 2
+    assert "nothing typed" in output(capsys)["error"]
+
+
+def test_auth_mastodon_needs_the_owner_to_confirm_the_instance(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, "mastodon")
+    owner_types_secret(monkeypatch, "secret-token", typed="evil.example")
+    sent = []
+    monkeypatch.setattr(channel_manager, "mastodon_verify", lambda *args: sent.append(args))
+
+    assert run(capsys, "auth", "mastodon", "--start", str(channel)) == 2
+    assert "instance" in output(capsys)["error"]
+    assert sent == []
+
+
+@pytest.mark.parametrize("command", [("analyze", "pull"), ("analyze", "dropoffs")])
+def test_video_analytics_are_refused_on_a_social_channel(tmp_path, capsys, monkeypatch, command):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    channel = social_workspace(tmp_path, capsys, "bluesky")
+
+    assert run(capsys, *command, "--start", str(channel)) == 2
+    assert "bluesky channels have no videos" in output(capsys)["error"]

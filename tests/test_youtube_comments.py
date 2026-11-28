@@ -96,7 +96,10 @@ def test_held_comments_need_the_moderation_status(tmp_path):
 def test_reply_posts_under_the_parent_and_costs_50(tmp_path):
     fake = FakeYouTube()
 
-    assert client(tmp_path, fake).reply("c1", "Up to 5,000 years for some pines.") == "reply-1"
+    assert (
+        client(tmp_path, fake).reply("c1", "Up to 5,000 years for some pines.", quote="q")
+        == "reply-1"
+    )
 
     method, url, headers, body = fake.calls[0]
     assert method == "POST" and "/comments?part=snippet" in url
@@ -118,7 +121,7 @@ def test_moderate_sets_status(tmp_path):
 
 def test_api_error_is_a_provider_error(tmp_path):
     with pytest.raises(ProviderError, match="quotaExceeded"):
-        client(tmp_path, FakeYouTube(status=403)).reply("c1", "hi")
+        client(tmp_path, FakeYouTube(status=403)).reply("c1", "hi", quote="q")
 
 
 def test_spent_quota_refuses_before_posting(tmp_path):
@@ -128,7 +131,7 @@ def test_spent_quota_refuses_before_posting(tmp_path):
     fake = FakeYouTube()
 
     with pytest.raises(ProviderError, match="quota"):
-        client(tmp_path, fake).reply("c1", "hi")
+        client(tmp_path, fake).reply("c1", "hi", quote="q")
     assert fake.calls == []
 
 

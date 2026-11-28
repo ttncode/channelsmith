@@ -13,7 +13,7 @@ from typing import TextIO
 from snapshot import format_instant
 
 BRAKE_DIR = Path(".channel-manager") / "brake"
-CHANNEL_ID = re.compile(r"(youtube|tiktok)-[A-Za-z0-9._-]+")
+CHANNEL_ID = re.compile(r"(youtube|tiktok|bluesky|mastodon)-[A-Za-z0-9._@-]+")
 
 
 def brake_path(workspace: Path, channel_id: str) -> Path:

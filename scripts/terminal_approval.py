@@ -42,7 +42,8 @@ def open_terminal() -> TextIO:
         raise ValueError(
             "this needs the owner, in your own terminal: run "
             '`uv run --project "<plugin>" python "<plugin>/scripts/channel_manager.py" <command>` there, '
-            "where <command> is `approve`, `consent faq-replies` or `brake clear`"
+            "where <command> is `approve`, `consent faq-replies`, `brake clear`, `auth bluesky` "
+            "or `auth mastodon`"
         ) from None
 
 

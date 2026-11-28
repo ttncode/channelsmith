@@ -1,0 +1,321 @@
+{
+  "schema_version": 1,
+  "id": "20261128-add-bluesky-mastodon-channels-fetch-replies",
+  "status": "reviewed",
+  "session_id": "99b9cc72-aa10-4356-abf6-36a18ec66354",
+  "path": "bounded",
+  "type": "feat",
+  "auto": true,
+  "stage": "VERIFY",
+  "step": null,
+  "gates": {
+    "plan": {
+      "decision": "approved",
+      "artifact_sha": "0bc76febef26021e15665a210eb08f55697a416d69dc95361d5716cce7d41380",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-28T16:24:29.666Z"
+    },
+    "review": {
+      "decision": "approved",
+      "artifact_sha": "d1b7056536d0c2c6b5c0c007ae1ad2ae769674165fd2e1d44ea3c6989a46cf76",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-28T16:30:40.786Z"
+    }
+  },
+  "predicted": [],
+  "base": "d58b9cf65400dee824df30ba8fabd5fb96477a57",
+  "last_verified": "d58b9cf65400dee824df30ba8fabd5fb96477a57",
+  "dirty_at_open": [
+    ".bash_profile",
+    ".bashrc",
+    ".claude/",
+    ".gitconfig",
+    ".gitmodules",
+    ".idea",
+    ".mcp.json",
+    ".profile",
+    ".ripgreprc",
+    ".vscode",
+    ".zprofile",
+    ".zshrc"
+  ],
+  "verify": [
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 66,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "c327a8fa48b543e5b90a509819ae1ef05c602775"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 8248,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "c327a8fa48b543e5b90a509819ae1ef05c602775"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 54,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "83650eb9dcb874ff12f077495120debdc116ece5"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 8307,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "83650eb9dcb874ff12f077495120debdc116ece5"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 53,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "5a04622a69d7e10a1f8d2f0be7f8de23d26fd11d"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 8301,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "5a04622a69d7e10a1f8d2f0be7f8de23d26fd11d"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 52,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "53429a392ec2cd17d18898045bc4645c7cd04fa4"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 8996,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "53429a392ec2cd17d18898045bc4645c7cd04fa4"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 52,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "c202e532e9598ac5f42bab2ae8c1361122965772"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 9516,
+      "range": "d58b9cf65400dee824df30ba8fabd5fb96477a57..d58b9cf65400dee824df30ba8fabd5fb96477a57",
+      "phase": "full",
+      "tree": "c202e532e9598ac5f42bab2ae8c1361122965772"
+    }
+  ],
+  "pass": 1,
+  "carry_over": [],
+  "displaced": [],
+  "rules": [],
+  "knowledge": [
+    {
+      "tier": 0,
+      "terms": [
+        "engage",
+        "platform",
+        "credentials",
+        "doctor"
+      ],
+      "files": [
+        "commands/channel.md",
+        "docs/design.md",
+        "scripts/channel_manager.py",
+        "tests/test_cli.py",
+        "scripts/auth.py",
+        "scripts/doctor.py",
+        "scripts/engage.py",
+        "scripts/youtube_manage.py",
+        "tests/test_doctor.py",
+        "tests/test_engage.py",
+        "tests/test_plugin_files.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_cocoa_builtins.py",
+        "hooks/approval_guard.py",
+        "providers/yt_official.py",
+        "scripts/autopilot.py",
+        "scripts/channel_profile.py",
+        "scripts/publish.py",
+        "scripts/select_replies.py",
+        "scripts/weekly_review.py",
+        "scripts/workspace.py",
+        "scripts/youtube_analytics.py",
+        "skills/analyze/SKILL.md",
+        "skills/autopilot/SKILL.md",
+        "skills/channel-launch/SKILL.md",
+        "skills/channel-profile/SKILL.md",
+        "skills/publish/SKILL.md",
+        "templates/launch-checklist.md",
+        "tests/test_autopilot.py",
+        "tests/test_channel_profile.py",
+        "tests/test_hooks.py",
+        "tests/test_publish.py",
+        "tests/test_weekly_review.py",
+        "tests/test_workspace.py",
+        ".venv/lib/python3.14/site-packages/_pytest/_io/terminalwriter.py",
+        ".venv/lib/python3.14/site-packages/_pytest/_py/error.py",
+        ".venv/lib/python3.14/site-packages/_pytest/_py/path.py",
+        ".venv/lib/python3.14/site-packages/_pytest/capture.py",
+        ".venv/lib/python3.14/site-packages/_pytest/compat.py",
+        ".venv/lib/python3.14/site-packages/_pytest/doctest.py",
+        ".venv/lib/python3.14/site-packages/_pytest/junitxml.py",
+        ".venv/lib/python3.14/site-packages/_pytest/main.py",
+        ".venv/lib/python3.14/site-packages/_pytest/nodes.py",
+        ".venv/lib/python3.14/site-packages/_pytest/outcomes.py",
+        ".venv/lib/python3.14/site-packages/_pytest/pathlib.py",
+        ".venv/lib/python3.14/site-packages/_pytest/pytester.py",
+        ".venv/lib/python3.14/site-packages/_pytest/reports.py",
+        ".venv/lib/python3.14/site-packages/_pytest/skipping.py",
+        ".venv/lib/python3.14/site-packages/_pytest/terminal.py",
+        ".venv/lib/python3.14/site-packages/_pytest/tmpdir.py",
+        ".venv/lib/python3.14/site-packages/packaging/_manylinux.py",
+        ".venv/lib/python3.14/site-packages/packaging/_musllinux.py",
+        ".venv/lib/python3.14/site-packages/packaging/_parser.py",
+        ".venv/lib/python3.14/site-packages/packaging/_tokenizer.py",
+        ".venv/lib/python3.14/site-packages/packaging/markers.py",
+        ".venv/lib/python3.14/site-packages/packaging/metadata.py",
+        ".venv/lib/python3.14/site-packages/packaging/tags.py",
+        ".venv/lib/python3.14/site-packages/pygments/cmdline.py",
+        ".venv/lib/python3.14/site-packages/pygments/formatters/img.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_qlik_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/_scheme_builtins.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/actionscript.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/c_cpp.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/configs.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/esoteric.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/matlab.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/phix.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/scripting.py",
+        ".venv/lib/python3.14/site-packages/pygments/lexers/tcl.py",
+        ".venv/lib/python3.14/site-packages/ruff-0.17.6.dist-info/sboms/ruff.cyclonedx.json",
+        ".venv/lib/python3.14/site-packages/ruff/__main__.py",
+        ".venv/lib/python3.14/site-packages/ruff/_find_ruff.py",
+        "evals/engage-reply-drafts/case.yaml",
+        "evals/engage-reply-drafts/prompt.md",
+        "evals/engage-triage/case.yaml",
+        "evals/engage-triage/prompt.md",
+        "evals/README.md",
+        "evals/results/2026-11-28T15-50-12-955Z/aggregate-result.json",
+        "evals/results/2026-11-28T15-50-12-955Z/report.html",
+        "providers/manual.py",
+        "scripts/benchmark.py",
+        "scripts/google_signin.py",
+        "scripts/notify.py",
+        "scripts/package.py",
+        "scripts/published.py",
+        "scripts/reply_lint.py",
+        "scripts/script_features.py",
+        "scripts/snapshot.py",
+        "scripts/terminal_approval.py",
+        "scripts/tiktok_publish.py",
+        "scripts/tools.py",
+        "scripts/transcripts.py",
+        "scripts/trend_sources.py",
+        "scripts/youtube_comments.py",
+        "scripts/youtube_publish.py",
+        "skills/engage/reply-rules.md",
+        "skills/engage/SKILL.md",
+        "skills/research-competitors/SKILL.md",
+        "skills/research-trends/SKILL.md",
+        "tests/conftest.py",
+        "tests/test_auth.py",
+        "tests/test_benchmark.py",
+        "tests/test_channel_status.py",
+        "tests/test_evals.py",
+        "tests/test_metrics.py",
+        "tests/test_package.py",
+        "tests/test_script_features.py",
+        "tests/test_select_replies.py",
+        "tests/test_snapshot.py",
+        "tests/test_terminal_approval.py",
+        "tests/test_tiktok_publish.py",
+        "tests/test_transcripts.py",
+        "tests/test_youtube_manage.py",
+        "tests/test_youtube_publish.py",
+        "tests/test_yt_official.py"
+      ]
+    }
+  ],
+  "practices": [
+    {
+      "stage": "plan",
+      "ids": [
+        "planning-and-task-breakdown",
+        "observability-and-instrumentation",
+        "threat-model"
+      ]
+    },
+    {
+      "stage": "review",
+      "ids": [
+        "reviewer",
+        "blind-hunter",
+        "edge-case-hunter",
+        "verification-gap",
+        "intent-alignment",
+        "code-review-specialist",
+        "security-auditor",
+        "test-engineer"
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "task/0",
+      "commits": {
+        ".": "644fb07fd126ac24e819048ad59dde4ad3601c34"
+      },
+      "at": "2026-11-28T16:08:58.056Z"
+    },
+    {
+      "name": "task/1",
+      "commits": {
+        ".": "178bb34b2bb1e9480cc3f021ae24e92fa28b46a1"
+      },
+      "at": "2026-11-28T16:10:29.595Z"
+    },
+    {
+      "name": "task/2",
+      "commits": {
+        ".": "e56b74ac2794df2175047bcf79410fd0a1623546"
+      },
+      "at": "2026-11-28T16:12:23.208Z"
+    },
+    {
+      "name": "task/3",
+      "commits": {
+        ".": "a3e46eb702d2a9920ae0da38c711a14f306f8fe8"
+      },
+      "at": "2026-11-28T16:17:14.076Z"
+    }
+  ],
+  "baseline": null
+}

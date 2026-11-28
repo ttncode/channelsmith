@@ -17,7 +17,15 @@ from pathlib import Path
 
 from approval_queue import PRIVATE_DIR, decisions_root
 from auth import last_auth
-from channel_profile import ChannelProfileError, credentials_dir, load_channel_profile
+from bluesky_client import CREDENTIALS_FILE as BLUESKY_CREDENTIALS
+from channel_profile import (
+    SOCIAL_PLATFORMS,
+    VIDEO_PLATFORMS,
+    ChannelProfileError,
+    credentials_dir,
+    load_channel_profile,
+)
+from mastodon_client import CREDENTIALS_FILE as MASTODON_CREDENTIALS
 from quota import DAILY_UNITS, SEARCH_CALLS_PER_DAY, usage
 from workspace import find_workspace
 from youtube_publish import CLIENT_SECRET, TOKEN
@@ -68,10 +76,13 @@ def run_checks(
     ]
     if profile["providers"]["research"] == "yt-official":
         checks += youtube_checks(credentials, find_workspace(channel_md), now)
-    if profile["providers"]["transcripts"] == "auto":
+    if profile["providers"]["transcripts"] == "auto" and profile["platform"] in VIDEO_PLATFORMS:
         checks.append(tool_check("transcript-tool", "yt-dlp", which))
-    # `publish queue` reads the video's length with ffprobe.
-    checks.append(tool_check("tool-ffprobe", "ffprobe", which, FFPROBE_INSTALL))
+    if profile["platform"] in SOCIAL_PLATFORMS:
+        checks.append(social_sign_in_check(profile["platform"], credentials))
+    else:
+        # `publish queue` reads the video's length with ffprobe.
+        checks.append(tool_check("tool-ffprobe", "ffprobe", which, FFPROBE_INSTALL))
     if profile["platform"] == "youtube":
         checks.append(tool_check("tool-yutu", "yutu", which, YUTU_INSTALL))
         checks.append(youtube_oauth_check(credentials, profile, now))
@@ -167,6 +178,30 @@ def tiktok_token_check(credentials: Path, now: datetime) -> dict:
         f"refresh token valid until {refresh_until:%Y-%m-%d}",
         fix,
     )
+
+
+SOCIAL_SIGN_INS = {
+    "bluesky": (BLUESKY_CREDENTIALS, ("handle", "app_password")),
+    "mastodon": (MASTODON_CREDENTIALS, ("instance", "access_token")),
+}
+
+
+def social_sign_in_check(platform: str, credentials: Path) -> dict:
+    """The saved sign-in is there, private and complete; `auth` proved it signs in when saved."""
+    file_name, keys = SOCIAL_SIGN_INS[platform]
+    name, saved = f"{platform}-sign-in", credentials / file_name
+    fix = f"run `channel-manager auth {platform}` in your own terminal"
+    if not saved.is_file():
+        return check(name, False, f"{saved} is missing", fix)
+    if is_shared(saved):
+        return check(name, False, f"{saved} readable by others", f"chmod 600 {saved}")
+    try:
+        stored = json.loads(saved.read_text(encoding="utf-8"))
+    except ValueError:
+        stored = None
+    if not isinstance(stored, dict) or not all(stored.get(key) for key in keys):
+        return check(name, False, f"{saved} is not a complete sign-in", fix)
+    return check(name, True, str(saved))
 
 
 def tiktok_app_check(credentials: Path) -> dict:

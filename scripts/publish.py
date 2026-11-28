@@ -17,7 +17,7 @@ from pathlib import Path
 
 import approval_queue
 from brake import ensure_not_braked
-from channel_profile import credentials_dir, load_channel_profile
+from channel_profile import VIDEO_PLATFORMS, credentials_dir, load_channel_profile
 from package import read_package
 from published import record_publication
 from snapshot import format_instant, parse_instant
@@ -48,6 +48,8 @@ def queue_publish(
     """
     channel_dir = channel_md.parent
     platform = load_channel_profile(channel_md)["platform"]
+    if platform not in VIDEO_PLATFORMS:
+        raise ValueError(f"{platform} channels have no videos to publish")
     video_dir = channel_dir / "videos" / idea_id
     video = video_dir / VIDEO_FILE
     if not video.is_file():

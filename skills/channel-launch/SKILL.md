@@ -19,7 +19,7 @@ A phase moves on only when every gate item is met and the owner approved its dec
 |---|---|---|---|
 | P0 Niche | 3+ outliers from channels under 50k subs; a backlog of 50 topics; RPM tier known; sensitive-topic check passed | Agent researches, owner picks (H1) | `brands/<brand>/niche.md` |
 | P1 Brand | One-line positioning; name and handles free; bio ≤ 80 chars; avatar and banner; voice profile | Agent drafts, owner approves (H2) | `brands/<brand>/brand.md` |
-| P2 Accounts | YouTube: Brand Account, phone verification, 2FA, upload and AI defaults. TikTok: Personal account with its own email and phone. OAuth or API key connected; `channel-manager doctor` passes | **Owner only** (H3, H4) | `channel.md`, `launch-checklist.md` |
+| P2 Accounts | YouTube: Brand Account, phone verification, 2FA, upload and AI defaults. TikTok: Personal account with its own email and phone. Bluesky: an app password, saved with `channel-manager auth bluesky` in the owner's terminal. Mastodon: an access token (Preferences → Development, scopes `read:accounts read:notifications read:statuses write:statuses`), saved with `channel-manager auth mastodon`. OAuth or API key connected; `channel-manager doctor` passes | **Owner only** (H3, H4) | `channel.md`, `launch-checklist.md` |
 
 ## P0 — niche
 

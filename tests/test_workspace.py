@@ -191,3 +191,12 @@ def test_duplicate_channel_id_across_brands_is_reported(root):
 
     with pytest.raises(LookupError, match="more than one"):
         use_channel(root, "youtube-acme")
+
+
+def test_a_social_channel_has_no_video_account_settings():
+    from workspace import build_channel_front_matter
+
+    front = build_channel_front_matter("bluesky", "@inner.bsky.social", "en", "faceless")
+
+    assert front["id"] == "bluesky-inner.bsky.social"
+    assert "account" not in front

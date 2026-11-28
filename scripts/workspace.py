@@ -94,16 +94,20 @@ def build_channel_front_matter(
 ) -> dict:
     handle = handle if handle.startswith("@") else f"@{handle}"
     channel_id = f"{platform}-{handle[1:]}"
-    return {
+    front_matter = {
         "id": channel_id,
         "platform": platform,
         "handle": handle,
         "extends": "../../brand.md",
         "language": language,
         "presentation": presentation,
-        "account": {"type": "personal"} if platform == "tiktok" else {"brand_account": True},
         "credentials": f"~/.config/channel-manager/{channel_id}/",
     }
+    if platform == "youtube":
+        front_matter["account"] = {"brand_account": True}
+    if platform == "tiktok":
+        front_matter["account"] = {"type": "personal"}
+    return front_matter
 
 
 def resolve_channels(start: Path) -> list[Path]:
