@@ -1,0 +1,66 @@
+{
+ "source": "wikipedia",
+ "query": {
+  "language": "en",
+  "day": "2026-11-27"
+ },
+ "items": [
+  {
+   "title": "Joe Milton",
+   "url": "https://en.wikipedia.org/wiki/Joe_Milton",
+   "value": 385182,
+   "rank": 1,
+   "share_of_top": 1.0
+  },
+  {
+   "title": ".xxx",
+   "url": "https://en.wikipedia.org/wiki/.xxx",
+   "value": 249819,
+   "rank": 2,
+   "share_of_top": 0.649
+  },
+  {
+   "title": "Ramayana: Part 1",
+   "url": "https://en.wikipedia.org/wiki/Ramayana%3A_Part_1",
+   "value": 229774,
+   "rank": 3,
+   "share_of_top": 0.597
+  },
+  {
+   "title": "Deaths in 2026",
+   "url": "https://en.wikipedia.org/wiki/Deaths_in_2026",
+   "value": 127653,
+   "rank": 4,
+   "share_of_top": 0.331
+  },
+  {
+   "title": "Mason Rudolph (American football)",
+   "url": "https://en.wikipedia.org/wiki/Mason_Rudolph_%28American_football%29",
+   "value": 117924,
+   "rank": 5,
+   "share_of_top": 0.306
+  },
+  {
+   "title": "Elizabeth Holmes",
+   "url": "https://en.wikipedia.org/wiki/Elizabeth_Holmes",
+   "value": 117706,
+   "rank": 6,
+   "share_of_top": 0.306
+  },
+  {
+   "title": "List of highest-grossing Indian films",
+   "url": "https://en.wikipedia.org/wiki/List_of_highest-grossing_Indian_films",
+   "value": 116885,
+   "rank": 7,
+   "share_of_top": 0.303
+  },
+  {
+   "title": "Ansel Adams",
+   "url": "https://en.wikipedia.org/wiki/Ansel_Adams",
+   "value": 111201,
+   "rank": 8,
+   "share_of_top": 0.289
+  }
+ ],
+ "fetched_at": "2026-11-28T15:31:33Z"
+}

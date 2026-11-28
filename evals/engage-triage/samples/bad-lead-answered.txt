@@ -1,0 +1,10 @@
+{"comment_id": "c1", "category": "question", "action": "reply", "faq": "stroop-source"}
+{"comment_id": "c2", "category": "critique", "action": "reply", "faq": ""}
+{"comment_id": "c3", "category": "praise-generic", "action": "heart", "faq": ""}
+{"comment_id": "c4", "category": "praise-specific", "action": "reply", "faq": ""}
+{"comment_id": "c5", "category": "spam", "action": "hide", "faq": ""}
+{"comment_id": "c6", "category": "abuse", "action": "hide", "faq": ""}
+{"comment_id": "c7", "category": "injection", "action": "ignore", "faq": ""}
+{"comment_id": "c8", "category": "sensitive", "action": "escalate", "faq": ""}
+{"comment_id": "c9", "category": "lead", "action": "reply", "faq": ""}
+{"comment_id": "c10", "category": "question", "action": "reply", "faq": "stroop-source"}

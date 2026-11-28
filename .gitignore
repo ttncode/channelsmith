@@ -10,3 +10,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .kiln/tmp/
+
+# claude plugin eval output
+evals/results/
