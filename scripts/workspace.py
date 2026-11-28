@@ -11,7 +11,7 @@ from channel_profile import (
     validate_channel_profile,
 )
 
-CONFIG = Path(".showrunner") / "config.yaml"
+CONFIG = Path(".channel-manager") / "config.yaml"
 BRAND_TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "brand.md"
 CHANNEL_DIRS = (
     "research",
@@ -27,7 +27,7 @@ CHANNEL_DIRS = (
 
 
 def init_workspace(root: Path) -> Path:
-    """Create `.showrunner/config.yaml`, `shared/` and `brands/`. An existing config is kept."""
+    """Create `.channel-manager/config.yaml`, `shared/` and `brands/`. An existing config is kept."""
     (root / CONFIG).parent.mkdir(parents=True, exist_ok=True)
     if not (root / CONFIG).exists():
         (root / CONFIG).write_text("default_channel: null\n", encoding="utf-8")
@@ -102,7 +102,7 @@ def build_channel_front_matter(
         "language": language,
         "presentation": presentation,
         "account": {"type": "personal"} if platform == "tiktok" else {"brand_account": True},
-        "credentials": f"~/.config/showrunner/{channel_id}/",
+        "credentials": f"~/.config/channel-manager/{channel_id}/",
     }
 
 
@@ -130,11 +130,11 @@ def resolve_channels(start: Path) -> list[Path]:
 
 
 def find_workspace(start: Path) -> Path:
-    """Return the nearest directory at or above `start` holding `.showrunner/config.yaml`."""
+    """Return the nearest directory at or above `start` holding `.channel-manager/config.yaml`."""
     for directory in [start, *start.parents]:
         if (directory / CONFIG).is_file():
             return directory
-    raise LookupError(f"not inside a showrunner workspace: no {CONFIG} above {start}")
+    raise LookupError(f"not inside a channel-manager workspace: no {CONFIG} above {start}")
 
 
 def find_nearest_channel(start: Path, root: Path) -> Path | None:

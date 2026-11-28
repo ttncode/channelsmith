@@ -1,4 +1,4 @@
-showrunner includes third-party material:
+channel-manager includes third-party material:
 
 - scripts/vendor/tt_humanizer.py — the scrub lists of tt-humanizer from
   https://github.com/sergebulaev/tiktok-skills (skills/tt-humanizer/references/scrub-rules.md),

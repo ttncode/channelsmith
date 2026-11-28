@@ -46,7 +46,7 @@ class CommentsClient:
         )
         if not items:
             raise ProviderError(
-                "the YouTube sign-in has no channel: run `showrunner auth youtube` with the channel's account"
+                "the YouTube sign-in has no channel: run `channel-manager auth youtube` with the channel's account"
             )
         return items[0]["id"]
 

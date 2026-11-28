@@ -1,17 +1,17 @@
 ---
 name: channel-launch
-description: Launch a showrunner channel from zero through gated phases P0 niche, P1 brand and P2 accounts (later phases P3–P5 come with the ideate-plan, publish and analyze skills). Use when the owner starts a new channel, runs /channel launch, or /channel next finds a channel in P0–P2.
+description: Launch a channel-manager channel from zero through gated phases P0 niche, P1 brand and P2 accounts (later phases P3–P5 come with the ideate-plan, publish and analyze skills). Use when the owner starts a new channel, runs /channel launch, or /channel next finds a channel in P0–P2.
 ---
 
 # Channel launch
 
-Every `showrunner …` line means:
+Every `channel-manager …` line means:
 
 ```
-uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/showrunner.py" …
+uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/channel_manager.py" …
 ```
 
-The phase lives in the front matter of the channel's `launch-checklist.md` (`phase: P0`). `showrunner status` reads it. Create the file from `${CLAUDE_PLUGIN_ROOT}/templates/launch-checklist.md` the first time.
+The phase lives in the front matter of the channel's `launch-checklist.md` (`phase: P0`). `channel-manager status` reads it. Create the file from `${CLAUDE_PLUGIN_ROOT}/templates/launch-checklist.md` the first time.
 
 A phase moves on only when every gate item is met and the owner approved its decision. Then set `phase:` to the next phase and say so.
 
@@ -19,25 +19,25 @@ A phase moves on only when every gate item is met and the owner approved its dec
 |---|---|---|---|
 | P0 Niche | 3+ outliers from channels under 50k subs; a backlog of 50 topics; RPM tier known; sensitive-topic check passed | Agent researches, owner picks (H1) | `brands/<brand>/niche.md` |
 | P1 Brand | One-line positioning; name and handles free; bio ≤ 80 chars; avatar and banner; voice profile | Agent drafts, owner approves (H2) | `brands/<brand>/brand.md` |
-| P2 Accounts | YouTube: Brand Account, phone verification, 2FA, upload and AI defaults. TikTok: Personal account with its own email and phone. OAuth or API key connected; `showrunner doctor` passes | **Owner only** (H3, H4) | `channel.md`, `launch-checklist.md` |
+| P2 Accounts | YouTube: Brand Account, phone verification, 2FA, upload and AI defaults. TikTok: Personal account with its own email and phone. OAuth or API key connected; `channel-manager doctor` passes | **Owner only** (H3, H4) | `channel.md`, `launch-checklist.md` |
 
 ## P0 — niche
 
 1. Ask the owner for 3–5 candidate niches or seed topics, or propose some from their interests.
 2. For each candidate, follow `research-competitors` in order: discover (§1), queue the competitor approval (§2, H5), and after `/channel approve` snapshot (§3) and score (§4). Outliers exist only after a snapshot, and a snapshot only after H5. Then run the `research-trends` light pass.
-3. Use only numbers the scripts printed: `score`, `level` and `subscribers` from `research/outliers.csv` (the "channels under 50k subs" gate reads `subscribers`), fit from `showrunner trend-score`. Never estimate a number.
+3. Use only numbers the scripts printed: `score`, `level` and `subscribers` from `research/outliers.csv` (the "channels under 50k subs" gate reads `subscribers`), fit from `channel-manager trend-score`. Never estimate a number.
 4. Write a shortlist from `${CLAUDE_PLUGIN_ROOT}/templates/niche.md`, one section per candidate, every gate field filled or marked missing.
-5. Queue the pick (H1): write the shortlist to a file, then `showrunner queue add --kind decision --title "Pick the niche" --origin channel-launch:P0 --body-file <file> --option <niche 1> --option <niche 2> …`.
+5. Queue the pick (H1): write the shortlist to a file, then `channel-manager queue add --kind decision --title "Pick the niche" --origin channel-launch:P0 --body-file <file> --option <niche 1> --option <niche 2> …`.
 6. After `/channel approve`, read the decided item's `choice`: write that niche to `brands/<brand>/niche.md`. Move to P1 when its gate items are all met.
 
 ## P1 — brand
 
 1. Draft positioning (one line), name and handle options, a bio of 80 characters or less, the voice profile and an avatar and banner brief into the body of `brand.md`.
 2. Check names and handles with the `brand-name-checker` skill.
-3. Queue the approval (H2) with `showrunner queue add --kind decision --title "Approve the brand" --origin channel-launch:P1 …`. On approval, keep the approved text in `brand.md`. Move to P2.
+3. Queue the approval (H2) with `channel-manager queue add --kind decision --title "Approve the brand" --origin channel-launch:P1 …`. On approval, keep the approved text in `brand.md`. Move to P2.
 
 ## P2 — accounts
 
 1. Show the owner the P2 items of `launch-checklist.md`. The owner creates the accounts and ticks each box; never create an account or sign in for them.
-2. Walk through the credentials setup that `showrunner doctor` asks for.
-3. When every P2 box is ticked and `showrunner doctor` passes, set `phase: P3` and tell the owner phase 1 of the launch is done. In P3 the owner makes the first videos (5 long or 10 Shorts) from the approved plan; the plugin plans, packages and publishes them.
+2. Walk through the credentials setup that `channel-manager doctor` asks for.
+3. When every P2 box is ticked and `channel-manager doctor` passes, set `phase: P3` and tell the owner phase 1 of the launch is done. In P3 the owner makes the first videos (5 long or 10 Shorts) from the approved plan; the plugin plans, packages and publishes them.

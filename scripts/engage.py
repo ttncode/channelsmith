@@ -310,7 +310,7 @@ def check_postable(channel_md: Path, item: dict, item_path: Path) -> None:
     if item.get("status") in approval_queue.OUTCOMES:
         raise ValueError(f"{item_path} is already {item['status']}")
     if item.get("status") != "approved":
-        raise ValueError(f"{item_path} is not approved: the owner runs `showrunner approve`")
+        raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
     if item.get("confirmed_by") == CONFIRMED_BY:
         return
     answers = faq_answers_by_key(channel_md.parent)
@@ -369,7 +369,7 @@ def apply_moderation(channel_md: Path, item_path: Path, *, client, now: datetime
     item = approval_queue.read_item(item_path)
     approved = item.get("status") == "approved" and item.get("confirmed_by") == CONFIRMED_BY
     if item.get("kind") != "moderation" or not approved:
-        raise ValueError(f"{item_path} is not approved: the owner runs `showrunner approve`")
+        raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
     by_status: dict[str, list[str]] = {}
     for suggestion in item["payload"]["suggestions"]:
         by_status.setdefault(suggestion["status"], []).append(suggestion["comment_id"])

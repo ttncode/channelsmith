@@ -314,7 +314,7 @@ def test_inbox_mode_end_to_end(tmp_path, home):
         "credentials:", "publish:\n  tiktok_mode: inbox\ncredentials:"
     )
     channel_md.write_text(text, encoding="utf-8")
-    credentials = tmp_path / "home" / ".config" / "showrunner" / "tiktok-acme"
+    credentials = tmp_path / "home" / ".config" / "channel-manager" / "tiktok-acme"
     credentials.mkdir(parents=True)
     write_credentials(credentials)
     item_path = queue_publish(channel_md, IDEA, now=NOW)

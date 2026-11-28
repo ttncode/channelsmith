@@ -1,6 +1,6 @@
-"""The one CLI every showrunner skill and command calls. Prints JSON; exit 2 on a known error.
+"""The one CLI every channel-manager skill and command calls. Prints JSON; exit 2 on a known error.
 
-Usage: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/showrunner.py" <command> [options]
+Usage: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/channel_manager.py" <command> [options]
 """
 
 import argparse
@@ -112,7 +112,7 @@ def print_json(value) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="showrunner")
+    parser = argparse.ArgumentParser(prog="channel-manager")
     commands = parser.add_subparsers(required=True)
 
     init = command(commands, "init", run_init, start=False)

@@ -2,7 +2,7 @@
 
 Design §8.6 and principle 3. Under `auto_approve.publish: after-batch` the owner's approval of
 the week's batch approves every item it lists; under `never` each item needs its own approval.
-Approval is typed by the owner in their own terminal (`showrunner approve`); only decisions
+Approval is typed by the owner in their own terminal (`channel-manager approve`); only decisions
 stored with `confirmed_by: terminal` count. The approved video is pinned by its SHA-256.
 """
 
@@ -205,7 +205,7 @@ def run_publish(
         if b.get("origin") == BATCH_ORIGIN
     ]
     if not is_approved(item, mode=profile["auto_approve"]["publish"], batches=batches):
-        raise ValueError(f"{item_path} is not approved: the owner runs `showrunner approve`")
+        raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
     payload = item["payload"]
     check_still_valid(payload, now)
     if item["status"] == "pending":

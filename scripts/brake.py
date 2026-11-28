@@ -12,7 +12,7 @@ from typing import TextIO
 
 from snapshot import format_instant
 
-BRAKE_DIR = Path(".showrunner") / "brake"
+BRAKE_DIR = Path(".channel-manager") / "brake"
 CHANNEL_ID = re.compile(r"(youtube|tiktok)-[A-Za-z0-9._-]+")
 
 
@@ -56,5 +56,5 @@ def ensure_not_braked(workspace: Path, channel_id: str) -> None:
     status = brake_status(workspace, channel_id)
     if status:
         raise ValueError(
-            f"the safety brake stops {channel_id}: {status['reason']} (the owner runs `showrunner brake clear`)"
+            f"the safety brake stops {channel_id}: {status['reason']} (the owner runs `channel-manager brake clear`)"
         )

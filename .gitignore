@@ -1,4 +1,4 @@
-# OAuth and provider secrets belong in ~/.config/showrunner/, never in this repo
+# OAuth and provider secrets belong in ~/.config/channel-manager/, never in this repo
 client_secret*.json
 *.token.json
 .env
