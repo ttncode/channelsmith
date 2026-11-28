@@ -260,6 +260,17 @@ These are the only places the plugin stops for the owner. Each one exists becaus
 | O2 | Pass a launch gate | Once per phase, P0–P5 |
 | O3 | Clear a safety-brake stop | When the owner has dealt with its cause |
 
+### 5.4 The approval boundary
+
+Every command that posts (`publish run`, `engage post`, `engage moderate`, `manage apply`) acts only on items in the channel's own `queue/`, and only on a payload whose hash matches its decision. What stands between an agent steered by hostile platform text and a forged "approved" item:
+
+- **The hook** (`hooks/approval_guard.py`) denies Write, Edit, MultiEdit and NotebookEdit into a queue, a token or the brake after resolving the path (symlinks, `.`, `//`, relative to the call's directory; `queue` matched in any case). For Bash it matches text, so quoting, globs, variables, archives and interpreters get past it. It is defence in depth, not the boundary.
+- **The payload hash** (`payload_sha256`) shows that an item did not change after its decision. It has no secret, so it does not show who decided.
+
+**No OS-level rule is offered yet.** A Claude Code sandbox `denyWrite` on `queue/` would also stop the plugin's own CLI, which the agent runs, from queueing items, recording outcomes and setting the brake. On Linux and WSL2 a `denyWrite` entry takes only a literal path or a trailing `/**`, and a path that does not exist when the session starts has no effect (Claude Code settings reference, "Where wildcards work in sandbox paths", read 2026-11-28).
+
+**Planned:** the owner's terminal writes each decision into a directory of its own that the agent never writes; posting needs a decision there. That directory is then denied to the agent's sandbox by its literal absolute path, and `channel-manager doctor` tries a write to show the rule holds.
+
 ## 6. Platform constraints
 
 ### 6.1 YouTube, verified on 2026-11-25 against the official docs and blog

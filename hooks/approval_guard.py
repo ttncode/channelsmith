@@ -10,18 +10,20 @@ instruction hidden in a comment or transcript: it denies the obvious side doors.
 - reading or writing the channel's OAuth tokens and FAQ-reply consent;
 - touching the safety brake files, which only the owner clears.
 
-Text matching on a shell is best-effort; it is not a boundary against a determined local user.
+File-tool paths are matched as typed, normalised and resolved. Text matching on a shell is
+best-effort: quoting, globs, variables, archives and interpreters get past it (design §5.4).
 Standard library only (system python3); it fails closed when it cannot read an event.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
-CHANNEL_QUEUE = re.compile(r"channels/[^/\s'\"]+/queue(/|\b)")
+CHANNEL_QUEUE = re.compile(r"channels/[^/\s'\"]+/queue(/|\b)", re.IGNORECASE)
 QUEUE_YAML = re.compile(r"(^|[\s'\"=/])queue/[^\s'\"]*\.ya?ml")
 CD_QUEUE = re.compile(r"\bcd\s+\S*queue/?(\s|$|&|;)")
 CHANNEL_MANAGER_MODULES = (
@@ -41,7 +43,7 @@ BRAKE_FILE = re.compile(r"\.channel-manager/brake(/|\b)")
 MCP_YUTU_WRITE = re.compile(
     r"^mcp__.*yutu.*__.*(insert|update|delete|set|mark|rate)", re.IGNORECASE
 )
-FILE_TOOLS = {"Write", "Edit", "MultiEdit"}
+FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SENSITIVE_WORDS = ("queue", "yutu", "approval", "token")
 
 
@@ -53,24 +55,39 @@ def decision(event: dict) -> dict | None:
             "yutu write tools post without the approval queue; use `channel-manager publish run`"
         )
     if tool in FILE_TOOLS:
-        return file_decision(str(tool_input.get("file_path", "")))
+        path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
+        return file_decision(str(path), str(event.get("cwd", "")))
     if tool == "Bash":
         return bash_decision(str(tool_input.get("command", "")), str(event.get("cwd", "")))
     return None
 
 
-def file_decision(path: str) -> dict | None:
-    if CHANNEL_QUEUE.search(path):
+def file_decision(path: str, cwd: str = "") -> dict | None:
+    """Match the path as typed, with `.` and `//` folded, and with symlinks followed."""
+    seen = path_spellings(path, cwd)
+    if any(CHANNEL_QUEUE.search(spelling) for spelling in seen) or in_a_queue(seen[-1]):
         return deny(
             "queue items change only through `channel-manager queue …` and `channel-manager approve`"
         )
-    if TOKEN_FILE.search(path):
+    if any(TOKEN_FILE.search(spelling) for spelling in seen):
         return deny(
             "OAuth tokens and consent are only written by `channel-manager auth …` and `consent …`"
         )
-    if BRAKE_FILE.search(path):
+    if any(BRAKE_FILE.search(spelling) for spelling in seen):
         return deny("the safety brake is cleared by the owner with `channel-manager brake clear`")
     return None
+
+
+def path_spellings(path: str, cwd: str) -> list[str]:
+    """The path as given, normalised, and resolved; the resolved one last."""
+    full = os.path.join(cwd or os.sep, path)
+    return [path, os.path.normpath(full), os.path.realpath(full)]
+
+
+def in_a_queue(resolved: str) -> bool:
+    folder = os.path.dirname(resolved)
+    # casefold: on a case-insensitive filesystem `QUEUE/` is the queue.
+    return os.path.basename(folder).casefold() == "queue" and in_workspace(folder)
 
 
 def bash_decision(command: str, cwd: str) -> dict | None:
