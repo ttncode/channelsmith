@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Write|Edit|MultiEdit|mcp__.*yutu.*",
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*yutu.*",
         "hooks": [
           {
             "type": "command",

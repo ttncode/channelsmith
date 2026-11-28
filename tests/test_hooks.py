@@ -148,7 +148,9 @@ def test_hooks_json_wires_the_guard():
 
     assert list(hooks) == ["PreToolUse"]
     assert "approval_guard.py" in json.dumps(hooks["PreToolUse"])
-    assert hooks["PreToolUse"][0]["matcher"] == "Bash|Write|Edit|MultiEdit|mcp__.*yutu.*"
+    assert (
+        hooks["PreToolUse"][0]["matcher"] == "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*yutu.*"
+    )
 
 
 @pytest.mark.parametrize(
@@ -192,3 +194,70 @@ def test_guard_covers_the_state_paths_the_scripts_write():
     assert denied({"tool_name": "Write", "tool_input": {"file_path": str(brake_file)}})
     assert denied(bash(f"rm {brake_file}"))
     assert denied(bash(f"rm -rf {state_dir}"))
+
+
+@pytest.fixture
+def channel(workspace):
+    folder = workspace / "brands" / "a" / "channels" / "b"
+    (folder / "queue").mkdir(parents=True)
+    return folder
+
+
+def write(path, cwd="/elsewhere"):
+    return {"tool_name": "Write", "tool_input": {"file_path": str(path)}, "cwd": str(cwd)}
+
+
+def test_file_tools_see_through_dots_slashes_and_symlinks(tmp_path, channel):
+    alias = tmp_path / "alias"
+    alias.symlink_to(channel)
+    plain = str(channel / "queue" / "reply-x.yaml")
+
+    assert denied(write(plain.replace("/channels/b/", "/channels/b/./")))
+    assert denied(write(plain.replace("/channels/b/", "/channels//b/")))
+    assert denied(write(alias / "queue" / "reply-x.yaml"))
+    assert denied(write("queue/reply-x.yaml", cwd=channel))
+
+
+def test_token_file_through_a_symlink_is_denied(tmp_path):
+    credentials = tmp_path / "creds"
+    credentials.mkdir()
+    (credentials / "youtube.token.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "harmless.json").symlink_to(credentials / "youtube.token.json")
+
+    assert denied(write(tmp_path / "harmless.json"))
+
+
+def test_other_projects_queue_files_are_left_alone(tmp_path):
+    other = tmp_path / "project"
+    (other / "queue").mkdir(parents=True)
+
+    assert approval_guard.decision(write(other / "queue" / "job.yaml", cwd=other)) is None
+
+
+def test_file_tools_match_the_queue_whatever_its_case(channel):
+    assert denied(write(channel / "QUEUE" / "reply-x.yaml"))
+
+
+def test_notebook_edit_into_a_queue_is_denied(channel):
+    event = {
+        "tool_name": "NotebookEdit",
+        "tool_input": {"notebook_path": str(channel / "queue" / "x.ipynb")},
+        "cwd": "/elsewhere",
+    }
+
+    assert denied(event)
+
+
+def test_brake_file_through_a_symlink_is_denied(tmp_path, workspace):
+    brake = workspace / ".channel-manager" / "brake"
+    brake.mkdir()
+    (brake / "youtube-a.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "notes.json").symlink_to(brake / "youtube-a.json")
+
+    assert denied(write(tmp_path / "notes.json"))
+
+
+def test_hooks_json_watches_notebook_edits():
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())
+
+    assert "NotebookEdit" in hooks["hooks"]["PreToolUse"][0]["matcher"].split("|")
