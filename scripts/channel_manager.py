@@ -32,9 +32,9 @@ from brake import brake_status, clear_brake, set_brake
 from channel_profile import credentials_dir, load_channel_profile
 from channel_status import channel_status
 from engage import (
-    apply_moderation,
     faq_answers,
-    post_replies,
+    moderate_approved,
+    post_approved,
     queue_faq,
     queue_moderation,
     queue_replies,
@@ -156,11 +156,11 @@ def add_engage_commands(commands) -> None:
     faq.add_argument("--question", required=True)
     faq.add_argument("--answer", required=True)
     faq.add_argument("--key", help="the question cluster, as triage writes it in `faq`")
-    command(engaging, "post", run_engage_post).add_argument("item", type=Path)
+    command(engaging, "post", run_engage_post)
     command(engaging, "moderation", run_engage_moderation).add_argument(
         "--file", type=Path, required=True
     )
-    command(engaging, "moderate", run_engage_moderate).add_argument("item", type=Path)
+    command(engaging, "moderate", run_engage_moderate)
     due = command(engaging, "due", run_engage_due)
     due.add_argument("--exit-code", action="store_true", help="exit 2 when no early pass is due")
     due.add_argument(
@@ -915,7 +915,7 @@ def run_engage_post(arguments) -> dict:
     channel_md = single_channel(arguments.start)
     platform = load_channel_profile(channel_md)["platform"]
     client = comments_client(channel_md) if platform == "youtube" else None
-    return post_replies(channel_md, arguments.item, client=client, now=utc_now())
+    return post_approved(channel_md, client=client, now=utc_now())
 
 
 def run_engage_moderation(arguments) -> dict:
@@ -929,9 +929,7 @@ def run_engage_moderation(arguments) -> dict:
 def run_engage_moderate(arguments) -> dict:
     channel_md = single_channel(arguments.start)
     youtube_channel(channel_md)
-    return apply_moderation(
-        channel_md, arguments.item, client=comments_client(channel_md), now=utc_now()
-    )
+    return moderate_approved(channel_md, client=comments_client(channel_md), now=utc_now())
 
 
 def run_engage_due(arguments) -> dict:

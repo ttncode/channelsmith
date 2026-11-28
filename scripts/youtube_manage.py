@@ -240,7 +240,8 @@ def describe_action(action: dict) -> str:
 def apply_approved(channel_md: Path, *, runner: Runner | None = None, now: datetime) -> dict:
     """Apply every manage item the owner approved in this channel's queue.
 
-    One failure is reported and the others still run.
+    A refused or failed item is reported and the others still run; a quota or token error
+    (ProviderError) stops the run, so under autopilot it sets the channel's brake.
     """
     approved = approval_queue.items(channel_md.parent, kind=KIND, status="approved")
     results, errors = [], []
@@ -248,7 +249,7 @@ def apply_approved(channel_md: Path, *, runner: Runner | None = None, now: datet
         try:
             outcome = apply_action(channel_md, Path(item["path"]), runner=runner, now=now)
             results.append({"item": item["path"], **outcome})
-        except (ValueError, LookupError, ProviderError, ToolError, OSError) as error:
+        except (ValueError, LookupError, ToolError, OSError) as error:
             errors.append({"item": item["path"], "error": f"{type(error).__name__}: {error}"})
     return {"results": results, "errors": errors}
 
@@ -265,8 +266,7 @@ def apply_action(
     profile = load_channel_profile(channel_md)
     workspace = find_workspace(channel_md)
     ensure_not_braked(workspace, profile["id"])
-    if item_path.resolve().parent != (channel_md.parent / "queue").resolve():
-        raise ValueError(f"{item_path} is not in this channel's queue")
+    approval_queue.own_item(channel_md.parent, item_path)
 
     credentials = credentials_dir(profile["credentials"], channel_md.parent)
     with posting_lock(item_path):
@@ -302,9 +302,7 @@ def approved_action(item_path: Path) -> dict:
         raise ValueError(f"{item_path} is already {item['status']}")
     if item.get("status") != "approved" or item.get("confirmed_by") != CONFIRMED_BY:
         raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
-    payload = item.get("payload")
-    if item.get("payload_sha256") != approval_queue.payload_digest(payload):
-        raise ValueError(f"{item_path} changed after the owner approved it: queue it again")
+    payload = approval_queue.approved_payload(item, item_path)
     return validate_action(payload.get("action") if isinstance(payload, dict) else None)
 
 

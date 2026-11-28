@@ -265,10 +265,11 @@ def post_replies(
     Each posted reply is recorded on the item at once, so a run that was stopped resumes with
     the replies not posted yet.
     """
-    item = approval_queue.read_item(item_path)
-    check_postable(channel_md, item, item_path)
-    replies = item["payload"]["replies"]
+    approval_queue.own_item(channel_md.parent, item_path)
     with posting_lock(item_path):
+        item = approval_queue.read_item(item_path)
+        check_postable(channel_md, item, item_path)
+        replies = item["payload"]["replies"]
         if item["payload"]["platform"] == "tiktok":
             sheet = write_paste_sheet(channel_md.parent, replies, now)
             approval_queue.set_outcome(
@@ -276,8 +277,54 @@ def post_replies(
             )
             return {"status": "packaged", "sheet": str(sheet)}
         posted = post_each(item_path, item, client, sleep, now)
-    approval_queue.set_outcome(item_path, "published", details={"posted": posted}, now=now)
+        approval_queue.set_outcome(item_path, "published", details={"posted": posted}, now=now)
     return {"status": "published", "posted": posted}
+
+
+def post_approved(
+    channel_md: Path,
+    *,
+    client,
+    now: datetime,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict:
+    """Post every approved reply batch of this channel's queue, spaced like the replies in one.
+
+    A refused batch is reported and the rest still post; a quota or token error stops the run.
+    """
+    started = []
+
+    def post(path: Path) -> dict:
+        if started:
+            sleep(SPACING_SECONDS)
+        started.append(path)
+        return post_replies(channel_md, path, client=client, now=now, sleep=sleep)
+
+    return for_each_approved(channel_md, "reply", post)
+
+
+def moderate_approved(channel_md: Path, *, client, now: datetime) -> dict:
+    """Apply every approved moderation item of this channel's queue."""
+    return for_each_approved(
+        channel_md,
+        "moderation",
+        lambda path: apply_moderation(channel_md, path, client=client, now=now),
+    )
+
+
+def for_each_approved(channel_md: Path, kind: str, act: Callable[[Path], dict]) -> dict:
+    """`act` on each approved item of `kind`; a refused item goes in `errors`.
+
+    A ProviderError (quota, token) is not caught: the batches after it would fail the same way
+    and be lost, and under autopilot it sets the channel's brake (design §5.2).
+    """
+    results, errors = [], []
+    for item in approval_queue.items(channel_md.parent, kind=kind, status="approved"):
+        try:
+            results.append({"item": item["path"], **act(Path(item["path"]))})
+        except (ValueError, LookupError, OSError) as error:
+            errors.append({"item": item["path"], "error": f"{type(error).__name__}: {error}"})
+    return {"results": results, "errors": errors}
 
 
 def post_each(
@@ -311,6 +358,7 @@ def check_postable(channel_md: Path, item: dict, item_path: Path) -> None:
         raise ValueError(f"{item_path} is already {item['status']}")
     if item.get("status") != "approved":
         raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
+    approval_queue.approved_payload(item, item_path)
     if item.get("confirmed_by") == CONFIRMED_BY:
         return
     answers = faq_answers_by_key(channel_md.parent)
@@ -366,10 +414,17 @@ def queue_moderation(channel_md: Path, suggestions: list[dict], *, now: datetime
 
 def apply_moderation(channel_md: Path, item_path: Path, *, client, now: datetime) -> dict:
     ensure_not_braked(find_workspace(channel_md), load_channel_profile(channel_md)["id"])
+    approval_queue.own_item(channel_md.parent, item_path)
+    with posting_lock(item_path):
+        return moderate_item(item_path, client=client, now=now)
+
+
+def moderate_item(item_path: Path, *, client, now: datetime) -> dict:
     item = approval_queue.read_item(item_path)
     approved = item.get("status") == "approved" and item.get("confirmed_by") == CONFIRMED_BY
     if item.get("kind") != "moderation" or not approved:
         raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
+    approval_queue.approved_payload(item, item_path)
     by_status: dict[str, list[str]] = {}
     for suggestion in item["payload"]["suggestions"]:
         by_status.setdefault(suggestion["status"], []).append(suggestion["comment_id"])

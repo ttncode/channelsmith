@@ -2,12 +2,15 @@ import io
 from datetime import UTC, datetime
 
 import pytest
+import yaml
 from approval_queue import decide, read_item
 from channel_profile import credentials_dir, load_channel_profile
 from engage import (
     AUTO_FAQ,
     apply_moderation,
     has_consent,
+    moderate_approved,
+    post_approved,
     post_replies,
     queue_faq,
     queue_moderation,
@@ -15,6 +18,8 @@ from engage import (
     record_consent,
 )
 from workspace import add_brand, add_channel, init_workspace
+
+from providers import ProviderError
 
 NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
 ANSWER = "Some bristlecone pines are over 4,800 years old."
@@ -481,3 +486,308 @@ def test_consent_file_that_is_not_an_object(tmp_path, home):
     (folder / "consent.json").write_text("[1]", encoding="utf-8")
 
     assert has_consent(folder) is False
+
+
+def forged_copy(tmp_path, item_path):
+    forged = tmp_path / "notes" / "draft.yaml"
+    forged.parent.mkdir(exist_ok=True)
+    forged.write_text(item_path.read_text(encoding="utf-8"), encoding="utf-8")
+    return forged
+
+
+def test_reply_item_outside_the_queue_posts_nothing(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(channel_md, ("c1", "question", None))
+    path = queue_replies(channel_md, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+        "pending"
+    ]
+    approve(path)
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="not in this channel's queue"):
+        post_replies(
+            channel_md, forged_copy(tmp_path, path), client=client, now=NOW, sleep=lambda s: None
+        )
+
+    assert client.posted == []
+
+
+def test_moderation_item_outside_the_queue_moderates_nothing(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    path = queue_moderation(
+        channel_md, [{"comment_id": "h1", "text": "x", "status": "published"}], now=NOW
+    )
+    approve(path)
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="not in this channel's queue"):
+        apply_moderation(channel_md, forged_copy(tmp_path, path), client=client, now=NOW)
+
+    assert client.moderated == []
+
+
+def test_another_channels_item_posts_nothing(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    other = add_channel(
+        tmp_path / "channels",
+        "acme",
+        platform="youtube",
+        handle="@other",
+        language="en",
+        presentation="faceless",
+    )
+    comments = fetched(other, ("c1", "question", None))
+    path = queue_replies(other, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+        "pending"
+    ]
+    approve(path)
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="not in this channel's queue"):
+        post_replies(channel_md, path, client=client, now=NOW, sleep=lambda s: None)
+
+    assert client.posted == []
+
+
+def test_reply_changed_after_approval_posts_nothing(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(channel_md, ("c1", "question", None))
+    path = queue_replies(channel_md, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+        "pending"
+    ]
+    approve(path)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("Pines live long.", "Buy at spam.example"), encoding="utf-8")
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="changed after"):
+        post_replies(channel_md, path, client=client, now=NOW, sleep=lambda s: None)
+
+    assert client.posted == []
+
+
+def test_moderation_changed_after_approval_moderates_nothing(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    path = queue_moderation(
+        channel_md, [{"comment_id": "h1", "text": "x", "status": "rejected"}], now=NOW
+    )
+    approve(path)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("status: rejected", "status: published"), encoding="utf-8")
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="changed after"):
+        apply_moderation(channel_md, path, client=client, now=NOW)
+
+    assert client.moderated == []
+
+
+def test_item_decided_before_hashes_existed_must_be_queued_again(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(channel_md, ("c1", "question", None))
+    path = queue_replies(channel_md, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+        "pending"
+    ]
+    approve(path)
+    item = read_item(path)
+    del item["payload_sha256"]
+    path.write_text(yaml.safe_dump(item), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="queue it again"):
+        post_replies(channel_md, path, client=FakeComments(), now=NOW, sleep=lambda s: None)
+
+
+def test_post_while_another_run_holds_the_batch_is_refused(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(channel_md, ("c1", "question", None))
+    path = queue_replies(channel_md, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+        "pending"
+    ]
+    approve(path)
+    path.with_suffix(".posting").touch()
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="already being posted"):
+        post_replies(channel_md, path, client=client, now=NOW, sleep=lambda s: None)
+
+    assert client.posted == []
+    assert read_item(path)["status"] == "approved"
+
+
+def test_second_post_started_during_the_first_posts_nothing(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(channel_md, ("c1", "question", None))
+    path = queue_replies(channel_md, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+        "pending"
+    ]
+    approve(path)
+
+    class Raced(FakeComments):
+        def reply(self, parent_id, text):
+            with pytest.raises(ValueError, match="already being posted"):
+                post_replies(channel_md, path, client=self, now=NOW, sleep=lambda s: None)
+            return super().reply(parent_id, text)
+
+    client = Raced()
+    post_replies(channel_md, path, client=client, now=NOW, sleep=lambda s: None)
+
+    assert len(client.posted) == 1
+
+
+def test_post_approved_runs_each_approved_batch_of_the_channel(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(
+        channel_md, ("c1", "question", None), ("c2", "question", None), ("c3", "question", None)
+    )
+    good = queue_replies(channel_md, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+        "pending"
+    ]
+    waiting = queue_replies(
+        channel_md, [draft("c2", "Roots share sugar.")], comments=comments, now=NOW
+    )["pending"]
+    tampered = queue_replies(
+        channel_md, [draft("c3", "Bark is thick.")], comments=comments, now=NOW
+    )["pending"]
+    approve(good)
+    approve(tampered)
+    text = tampered.read_text(encoding="utf-8")
+    tampered.write_text(text.replace("Bark is thick.", "Bark is thin."), encoding="utf-8")
+    client = FakeComments()
+
+    result = post_approved(channel_md, client=client, now=NOW, sleep=lambda s: None)
+
+    assert [done["item"] for done in result["results"]] == [str(good)]
+    assert [failed["item"] for failed in result["errors"]] == [str(tampered)]
+    assert client.posted == [("c1", "Pines live long.")]
+    assert read_item(waiting)["status"] == "pending"
+
+
+def test_moderate_approved_runs_each_approved_item(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    path = queue_moderation(
+        channel_md, [{"comment_id": "h1", "text": "x", "status": "rejected"}], now=NOW
+    )
+    approve(path)
+    client = FakeComments()
+
+    result = moderate_approved(channel_md, client=client, now=NOW)
+
+    assert [done["item"] for done in result["results"]] == [str(path)]
+    assert client.moderated == [(("h1",), "rejected")]
+
+
+def test_quota_error_stops_the_run_and_leaves_the_other_batches_approved(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(
+        channel_md, ("c1", "question", None), ("c2", "question", None), ("c3", "question", None)
+    )
+    batches = [
+        queue_replies(channel_md, [draft(cid, text)], comments=comments, now=NOW)["pending"]
+        for cid, text in (
+            ("c1", "Pines live long."),
+            ("c2", "Roots share sugar."),
+            ("c3", "Bark grows thicker on old pines."),
+        )
+    ]
+    for path in batches:
+        approve(path)
+
+    class QuotaAfterFirst(FakeComments):
+        def reply(self, parent_id, text):
+            if self.posted:
+                raise ProviderError("YouTube quota spent for today")
+            return super().reply(parent_id, text)
+
+    with pytest.raises(ProviderError, match="quota"):
+        post_approved(channel_md, client=QuotaAfterFirst(), now=NOW, sleep=lambda s: None)
+
+    assert sorted(read_item(path)["status"] for path in batches) == [
+        "approved",
+        "failed",
+        "published",
+    ]
+
+
+def test_batches_are_spaced_like_replies(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(channel_md, ("c1", "question", None), ("c2", "question", None))
+    for cid in ("c1", "c2"):
+        approve(
+            queue_replies(channel_md, [draft(cid, f"Answer {cid}.")], comments=comments, now=NOW)[
+                "pending"
+            ]
+        )
+    pauses = []
+
+    post_approved(channel_md, client=FakeComments(), now=NOW, sleep=pauses.append)
+
+    assert pauses == [20]
+
+
+def test_approved_item_with_no_payload_is_refused_not_crashed(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    path = queue_moderation(
+        channel_md, [{"comment_id": "h1", "text": "x", "status": "rejected"}], now=NOW
+    )
+    approve(path)
+    item = read_item(path)
+    item.update(payload=None, payload_sha256=None)
+    path.write_text(yaml.safe_dump(item), encoding="utf-8")
+
+    result = moderate_approved(channel_md, client=FakeComments(), now=NOW)
+
+    assert result["results"] == []
+    assert "changed after" in result["errors"][0]["error"]
+
+
+def test_moderation_while_another_run_holds_the_item_is_refused(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    path = queue_moderation(
+        channel_md, [{"comment_id": "h1", "text": "x", "status": "rejected"}], now=NOW
+    )
+    approve(path)
+    path.with_suffix(".posting").touch()
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="already being posted"):
+        apply_moderation(channel_md, path, client=client, now=NOW)
+
+    assert client.moderated == []
+    assert read_item(path)["status"] == "approved"
+
+
+def test_moderation_decided_before_hashes_existed_is_refused(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    path = queue_moderation(
+        channel_md, [{"comment_id": "h1", "text": "x", "status": "rejected"}], now=NOW
+    )
+    approve(path)
+    item = read_item(path)
+    del item["payload_sha256"]
+    path.write_text(yaml.safe_dump(item), encoding="utf-8")
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="changed after"):
+        apply_moderation(channel_md, path, client=client, now=NOW)
+
+    assert client.moderated == []
+
+
+def test_braked_channel_posts_no_batch_through_post_approved(tmp_path, home):
+    from brake import set_brake
+    from workspace import find_workspace
+
+    channel_md = make_channel(tmp_path)
+    comments = fetched(channel_md, ("c1", "question", None))
+    approve(
+        queue_replies(channel_md, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+            "pending"
+        ]
+    )
+    set_brake(find_workspace(channel_md), "youtube-acme", "quota error", now=NOW)
+    client = FakeComments()
+
+    result = post_approved(channel_md, client=client, now=NOW, sleep=lambda s: None)
+
+    assert client.posted == []
+    assert "brake" in result["errors"][0]["error"]

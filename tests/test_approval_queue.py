@@ -2,7 +2,16 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
-from approval_queue import add_item, decide, edit_item, list_pending, payload_digest
+from approval_queue import (
+    add_item,
+    approved_payload,
+    decide,
+    edit_item,
+    list_pending,
+    own_item,
+    payload_digest,
+    read_item,
+)
 
 NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
 
@@ -186,3 +195,24 @@ def test_decision_records_a_digest_of_the_payload_it_covered(tmp_path):
     assert approved["payload_sha256"] == payload_digest({"idea_id": "x"})
     assert approved["payload_sha256"] != payload_digest({"idea_id": "y"})
     assert plain["payload_sha256"] is None
+
+
+def test_own_item_must_sit_in_the_channels_queue(tmp_path):
+    channel = tmp_path / "channel"
+    path = add_item(channel, kind="decision", title="D", body="b")
+
+    own_item(channel, path)
+    with pytest.raises(ValueError, match="not in this channel's queue"):
+        own_item(tmp_path / "other", path)
+    with pytest.raises(ValueError, match="not in this channel's queue"):
+        own_item(channel, tmp_path / "draft.yaml")
+
+
+def test_approved_payload_is_the_one_decided_on(tmp_path):
+    path = add_item(tmp_path, kind="publish", title="P", body="", payload={"idea_id": "x"})
+    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    item = read_item(path)
+
+    assert approved_payload(item, path) == {"idea_id": "x"}
+    with pytest.raises(ValueError, match="changed after"):
+        approved_payload({**item, "payload": {"idea_id": "y"}}, path)
