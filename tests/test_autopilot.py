@@ -140,7 +140,7 @@ def test_block_sets_path_lock_log_and_the_autopilot_flag(tmp_path, monkeypatch):
 
     assert "PATH=/home/o/.local/bin:/usr/bin" in block.splitlines()
     job = next(line for line in block.splitlines() if "/channel daily" in line)
-    assert "SHOWRUNNER_AUTOPILOT=1 flock -n" in job and "autopilot.log 2>&1" in job
+    assert "CHANNEL_MANAGER_AUTOPILOT=1 flock -n" in job and "autopilot.log 2>&1" in job
     assert "engage due --exit-code --claim" in block
 
 
@@ -161,3 +161,15 @@ def test_due_needs_a_video_id_and_survives_a_corrupt_passes_file(tmp_path):
     (tmp_path / "comments" / "passes.json").write_text("{oops", encoding="utf-8")
 
     assert early_passes_due(tmp_path, now=NOW) == []
+
+
+def test_every_cron_line_runs_the_cli_file_that_exists():
+    from pathlib import Path
+
+    plugin_root = Path(__file__).resolve().parent.parent
+    block = cron_block(plugin_root / "channels", plugin_root)
+    cli = plugin_root / "scripts" / "channel_manager.py"
+    jobs = [line for line in block.splitlines() if "claude -p" in line]
+
+    assert cli.is_file()
+    assert jobs and all(str(cli) in line for line in jobs)

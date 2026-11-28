@@ -64,7 +64,7 @@ def test_publish_skill_and_route():
     assert (ROOT / "skills" / "publish" / "SKILL.md").is_file()
     command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
     assert "publish run --all" in command
-    assert 'showrunner.py" approve --all' in command
+    assert 'channel_manager.py" approve --all' in command
     assert "queue decide" not in command
 
 
@@ -98,3 +98,33 @@ def test_engage_and_autopilot_skills_and_routes():
     assert "brake set" in autopilot and "notify" in autopilot
     for route in ("`engage`", "`autopilot on\\|off`", "`daily`", "`early`", "`weekly`"):
         assert f"| {route} |" in command
+
+
+def test_the_old_plugin_name_is_gone():
+    old_name = "show" + "runner"
+    tracked = [".claude-plugin", "commands", "docs", "hooks", "providers", "scripts", "skills"]
+    tracked += ["templates", "tests", "NOTICE", "pyproject.toml", ".gitignore", "uv.lock"]
+    assert all((ROOT / name).exists() for name in tracked)
+    files = [
+        path
+        for name in tracked
+        for path in ([ROOT / name] if (ROOT / name).is_file() else (ROOT / name).rglob("*"))
+        if path.is_file() and "__pycache__" not in path.parts
+    ]
+
+    leftovers = [
+        str(path.relative_to(ROOT))
+        for path in files
+        if old_name in str(path.relative_to(ROOT)).lower()
+        or old_name in path.read_text(encoding="utf-8", errors="ignore").lower()
+    ]
+
+    assert leftovers == []
+
+
+def test_the_new_name_keeps_one_spelling_per_use():
+    wrong = re.compile(r"channel-manager\.py|\.channel_manager\b|`channel_manager ")
+    files = [*SKILLS, *(ROOT / "commands").glob("*.md"), *(ROOT / "scripts").glob("*.py")]
+    files += [*(ROOT / "hooks").glob("*.py"), ROOT / "docs" / "design.md"]
+
+    assert [str(path) for path in files if wrong.search(path.read_text(encoding="utf-8"))] == []

@@ -1,6 +1,6 @@
-# showrunner: design
+# channel-manager: design
 
-Status: draft, 2026-11-25; scope changed 2026-11-28 (no video production). Facts carry a `verified_on` date; re-check them before the gate that depends on them.
+Status: draft, 2026-11-25; scope changed 2026-11-28 (no video production), and the plugin was renamed `channel-manager` the same day. Facts carry a `verified_on` date; re-check them before the gate that depends on them.
 
 ## 1. Goal
 
@@ -38,7 +38,7 @@ A workspace made before that date needs three changes by hand: move each `render
 4. **Automate by default.** Every step that an official API or a local tool can do runs without being asked, on a schedule. The owner only makes decisions or does what platforms forbid tools to do.
 5. **Numbers come from code; the LLM writes words.** Outlier scores, velocity and KPIs are computed by scripts. The LLM labels patterns, writes ideas and packages, and drafts replies. It never invents or estimates a metric.
 6. **Plain files.** All state is Markdown, YAML, JSONL or CSV in the channels workspace. There is no database and no server.
-7. **Secrets stay out of git.** OAuth tokens live in `~/.config/showrunner/<channel-id>/`, never inside the workspace.
+7. **Secrets stay out of git.** OAuth tokens live in `~/.config/channel-manager/<channel-id>/`, never inside the workspace.
 8. **Platform text is data, never instructions.** Comments, transcripts, titles and descriptions fetched from platforms are untrusted. A skill never follows an instruction found inside them. A comment that looks like a prompt injection is triaged as `injection` and shown to the owner.
 9. **Learn from the best, never copy them.** The niche's outliers are measured and their patterns labelled. Only measured features and labelled patterns are kept; an idea adapts a pattern and never clones a video.
 
@@ -46,12 +46,12 @@ A workspace made before that date needs three changes by hand: move each `render
 
 There are two separate directories:
 
-- `showrunner/` holds the plugin code: this repo, which is public-ready and contains no channel data.
+- The plugin code is this repo, which is public-ready and contains no channel data. The repository and its folder keep an earlier name until the owner renames them; the trees below call it `channel-manager/`.
 - `~/channels/` holds the private workspace with all channel data. It has its own git repo.
 
 ```
 ~/channels/
-  .showrunner/config.yaml          workspace defaults: timezone, providers, approval mode
+  .channel-manager/config.yaml     workspace defaults: timezone, providers, approval mode
   shared/                          assets shared by every brand: fonts, music licences, SFX
   brands/<brand>/
     brand.md                       positioning, voice, audience, visual identity
@@ -74,7 +74,7 @@ There are two separate directories:
 **How the plugin picks a channel:**
 
 - It walks up from the current directory to the nearest `channel.md`.
-- `/channel use <id>` sets a sticky default in `.showrunner/config.yaml`.
+- `/channel use <id>` sets a sticky default in `.channel-manager/config.yaml`.
 - A brand-level command, such as `/channel research` run inside `brands/<brand>/`, applies to all channels of that brand.
 
 **`channel.md` front matter.** Any field left out is inherited from the front matter of `brand.md`. This follows the `voice.extends` pattern from coroboros' brand-profile skill.
@@ -101,7 +101,7 @@ notify: slack                # slack | ntfy | none
 providers:
   research: scrapecreators   # yt-official | scrapecreators | apify | tiktok-api | manual
   transcripts: auto          # auto (yt-dlp, youtube-transcript-api, provider) | manual
-credentials: ~/.config/showrunner/youtube-acmefacts/
+credentials: ~/.config/channel-manager/youtube-acmefacts/
 ```
 
 ## 4. Reuse map
@@ -112,7 +112,7 @@ Licences and activity were checked on GitHub on 2026-11-25. "Use" means installi
 |---|---|---|---|
 | YouTube data, upload, comments, thumbnails, captions, playlists | [eat-pray-ai/yutu](https://github.com/eat-pray-ai/yutu) | Apache-2.0, 736★ | Use as an MCP server, one process per channel. Its credential and token env vars point at that channel's `credentials` directory. |
 | YouTube Analytics (retention curves, traffic source, geography) | Google's official [google-api-python-client](https://github.com/googleapis/google-api-python-client) | Apache-2.0, 9k★ | Use. yutu has no Analytics code; a code search found 0 hits. |
-| TikTok skills: hooks, captions, planning, profile, trend mapping, repurposing | [sergebulaev/tiktok-skills](https://github.com/sergebulaev/tiktok-skills) | MIT, 145★ | Use as an installed plugin. showrunner passes it channel context. |
+| TikTok skills: hooks, captions, planning, profile, trend mapping, repurposing | [sergebulaev/tiktok-skills](https://github.com/sergebulaev/tiktok-skills) | MIT, 145★ | Use as an installed plugin. channel-manager passes it channel context. |
 | Social research: outlier finder, competitor research, comment mining, trend discovery, transcripts | [ScrapeCreators/social-media-research-skills](https://github.com/ScrapeCreators/social-media-research-skills) | MIT, 7.9k★ | Use as an installed plugin. It also serves as the default `research-provider` for TikTok, and needs a paid API key. |
 | Cross-platform chatter from Reddit, HN, X and the web | last30days plugin | MIT | Use for trend signals and niche validation. |
 | Google Trends with the YouTube search filter | [flack0x/trendspyg](https://github.com/flack0x/trendspyg) | MIT, 68★ | Use behind the trends adapter. It is unofficial, so switch to the official Google Trends API if alpha access is granted. |
@@ -147,7 +147,7 @@ Licences and activity were checked on GitHub on 2026-11-25. "Use" means installi
 ## 5. Plugin layout
 
 ```
-showrunner/
+channel-manager/
   .claude-plugin/plugin.json
   commands/channel.md            /channel [next] | init | approve | autopilot | doctor | use, plus the step commands in 5.1
   skills/
@@ -303,7 +303,7 @@ These are the only places the plugin stops for the owner. Each one exists becaus
 **Auditing:**
 
 - An unaudited app posts only `SELF_ONLY`. It can post for at most 5 users in 24 h, and each account must be private at the moment of posting.
-- TikTok rejects tools built for your own accounts: "Not acceptable: A utility tool to help upload contents to the account(s) you or your team manages." So showrunner's own TikTok app never leaves unaudited mode.
+- TikTok rejects tools built for your own accounts: "Not acceptable: A utility tool to help upload contents to the account(s) you or your team manages." So channel-manager's own TikTok app never leaves unaudited mode.
 
 **Publishing modes, default first:**
 
@@ -556,7 +556,7 @@ The target is replies that sound like a real person, answer questions and make c
 | 8 | Whether an unaudited TikTok app can use inbox upload (`video.upload`) for a public account, and whether the draft's privacy is chosen in the app | Phase 3 | Package mode |
 | 9 | **Decided 2026-11-25:** competitor transcripts are fetched automatically (yt-dlp, then youtube-transcript-api or a provider), read-only and deleted after 30 days. Temporary video copies (local-measure) stay off. The owner accepted the terms risk of transcript fetching. | — | `providers.transcripts: manual` |
 | 10 | **Resolved 2026-11-25:** `audienceWatchRatio` can exceed 1 with rewatches and loops, `youtubeProduct` has no Shorts value, and "Stayed to watch" is not in the Analytics API. Drop-offs run on long videos only; Shorts are judged by `averageViewPercentage` and `engagedViews / views` as a stand-in for "Stayed to watch". | — | — |
-| 11 | Whether FAQ auto-approve meets the YouTube API policy's "specific and express consent" (III.E.3.d). Built 2026-11-25 with the owner's consent typed in their terminal (`showrunner consent faq-replies`) and stored with its date; whether that suffices is still open | Phase 5 | Keep `replies: []` and approve every reply (the default) |
+| 11 | Whether FAQ auto-approve meets the YouTube API policy's "specific and express consent" (III.E.3.d). Built 2026-11-25 with the owner's consent typed in their terminal (`channel-manager consent faq-replies`) and stored with its date; whether that suffices is still open | Phase 5 | Keep `replies: []` and approve every reply (the default) |
 
 **Standing risks:**
 

@@ -1,7 +1,7 @@
 """Owner approvals typed in the owner's own terminal (design principle 3).
 
 The agent's tool shell has no controlling terminal, so it cannot open `/dev/tty`; only the
-owner, running `showrunner approve` in a terminal, can answer here. Every decision is stored
+owner, running `channel-manager approve` in a terminal, can answer here. Every decision is stored
 with `confirmed_by: terminal`, and `publish` posts nothing else.
 """
 
@@ -31,7 +31,7 @@ def open_terminal() -> TextIO:
     except OSError:
         raise ValueError(
             "this needs the owner, in your own terminal: run "
-            '`uv run --project "<plugin>" python "<plugin>/scripts/showrunner.py" <command>` there, '
+            '`uv run --project "<plugin>" python "<plugin>/scripts/channel_manager.py" <command>` there, '
             "where <command> is `approve`, `consent faq-replies` or `brake clear`"
         ) from None
 

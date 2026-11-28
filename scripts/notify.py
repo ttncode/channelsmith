@@ -41,7 +41,7 @@ def send_digest(
     if not lines or via not in DESTINATION_FILES:
         return {"sent": False, "via": None}
     destination = read_destination(credentials, DESTINATION_FILES[via])
-    title = f"showrunner {profile['id']}"
+    title = f"channel-manager {profile['id']}"
     if via == "ntfy":
         status, _ = http(
             "POST",

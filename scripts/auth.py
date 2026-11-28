@@ -1,4 +1,4 @@
-"""OAuth for publishing: the owner signs in once per channel; showrunner records when.
+"""OAuth for publishing: the owner signs in once per channel; channel-manager records when.
 
 YouTube goes through `yutu auth` (browser sign-in, token saved in the credentials dir). Apps in
 Google's Testing status get refresh tokens that expire after 7 days (design §6.1, open question 2),

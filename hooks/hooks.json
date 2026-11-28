@@ -1,5 +1,5 @@
 {
-  "description": "showrunner: keep the agent away from approvals, uploads and tokens (design principle 3)",
+  "description": "channel-manager: keep the agent away from approvals, uploads and tokens (design principle 3)",
   "hooks": {
     "PreToolUse": [
       {

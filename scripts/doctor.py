@@ -81,20 +81,20 @@ def youtube_oauth_check(credentials: Path, profile: dict, now: datetime) -> dict
     """The upload sign-in exists and, for an app still in Testing, is under 7 days old."""
     missing = [name for name in (CLIENT_SECRET, TOKEN) if not (credentials / name).is_file()]
     if missing:
-        fix = f"save the OAuth client as {credentials / CLIENT_SECRET}, then run `showrunner auth youtube`"
+        fix = f"save the OAuth client as {credentials / CLIENT_SECRET}, then run `channel-manager auth youtube`"
         return check("youtube-oauth", False, f"missing {', '.join(missing)}", fix)
 
     signed_in = last_auth(credentials, "youtube")
     testing = (profile.get("youtube") or {}).get("oauth_testing", True)
     expired = signed_in is None or (testing and now - signed_in >= TESTING_TOKEN_LIFETIME)
     detail = f"signed in {signed_in:%Y-%m-%d}" if signed_in else "no sign-in recorded"
-    fix = "run `showrunner auth youtube` in a terminal (Testing apps' tokens expire after 7 days)"
+    fix = "run `channel-manager auth youtube` in a terminal (Testing apps' tokens expire after 7 days)"
     return check("youtube-oauth", not expired, detail, fix)
 
 
 def tiktok_token_check(credentials: Path, now: datetime) -> dict:
     token_file = credentials / "tiktok-token.json"
-    fix = "run `showrunner auth tiktok --code … --redirect-uri …`"
+    fix = "run `channel-manager auth tiktok --code … --redirect-uri …`"
     if not token_file.is_file():
         return check("tiktok-token", False, f"{token_file} is missing", fix)
     try:

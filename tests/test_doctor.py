@@ -44,7 +44,7 @@ def run(channel_md, *, reachable=True, tools=ALL_TOOLS):
 def ready_credentials(home, channel_id="youtube-acme", *, mode=0o700, key=True, oauth=True):
     from auth import record_auth
 
-    credentials = home / ".config" / "showrunner" / channel_id
+    credentials = home / ".config" / "channel-manager" / channel_id
     credentials.mkdir(parents=True)
     credentials.chmod(mode)
     if key:
@@ -168,7 +168,7 @@ def test_relative_credentials_resolve_from_channel_dir(tmp_path, home, monkeypat
     channel_md = make_channel(tmp_path)
     text = channel_md.read_text(encoding="utf-8")
     channel_md.write_text(
-        text.replace("~/.config/showrunner/youtube-acme/", "../../../../../home/keys"),
+        text.replace("~/.config/channel-manager/youtube-acme/", "../../../../../home/keys"),
         encoding="utf-8",
     )
     monkeypatch.chdir(home)

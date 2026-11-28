@@ -1,6 +1,6 @@
 """`/channel autopilot on|off`: a marked block of cron jobs that run Claude headless (design §5.1).
 
-Each job first runs `showrunner autopilot check` (which stops braked channels, §5.2) and then
+Each job first runs `channel-manager autopilot check` (which stops braked channels, §5.2) and then
 `claude -p "/channel <job>"` in the workspace. Headless Claude has no terminal, so nothing it
 runs can approve: approvals stay with the owner. The early comment pass runs every 15 minutes
 but only starts Claude when a video reached +45 min or +4 h since going live.
@@ -17,10 +17,10 @@ from pathlib import Path
 import yaml
 from snapshot import format_instant, parse_instant
 
-AUTOPILOT_ENV = "SHOWRUNNER_AUTOPILOT"
+AUTOPILOT_ENV = "CHANNEL_MANAGER_AUTOPILOT"
 CRON_UNSAFE = ("\n", "\r", "%")
-MARK_BEGIN = "# >>> showrunner autopilot >>>"
-MARK_END = "# <<< showrunner autopilot <<<"
+MARK_BEGIN = "# >>> channel-manager autopilot >>>"
+MARK_END = "# <<< channel-manager autopilot <<<"
 JOBS = (
     ("0 8 * * *", "daily", ""),
     ("0 */12 * * *", "snapshots", ""),
@@ -44,10 +44,10 @@ def run_crontab(argv: list[str], input: str | None = None) -> subprocess.Complet
 def cron_block(workspace: Path, plugin_root: Path) -> str:
     cli = (
         f"uv run --quiet --project {shlex.quote(str(plugin_root))} "
-        f"python {shlex.quote(str(plugin_root / 'scripts' / 'showrunner.py'))}"
+        f"python {shlex.quote(str(plugin_root / 'scripts' / 'channel_manager.py'))}"
     )
     start = f"--start {shlex.quote(str(workspace))}"
-    state = workspace / ".showrunner"
+    state = workspace / ".channel-manager"
     lock, log = (
         shlex.quote(str(state / "autopilot.lock")),
         shlex.quote(str(state / "autopilot.log")),
@@ -104,7 +104,7 @@ def without_block(text: str) -> str:
     before, rest = text.split(MARK_BEGIN, 1)
     if MARK_END not in rest:
         raise ValueError(
-            "the crontab has a showrunner block with no end marker: fix it with `crontab -e`"
+            "the crontab has a channel-manager block with no end marker: fix it with `crontab -e`"
         )
     return before + rest.split(MARK_END, 1)[1].lstrip("\n")
 

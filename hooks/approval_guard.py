@@ -1,10 +1,10 @@
 """PreToolUse hook: keep the agent away from approvals, uploads and tokens (design principle 3).
 
-The approval itself is typed by the owner in their own terminal (`showrunner approve`), where
+The approval itself is typed by the owner in their own terminal (`channel-manager approve`), where
 the agent's shell cannot answer. This hook is defence in depth against an agent following an
 instruction hidden in a comment or transcript: it denies the obvious side doors.
 
-- editing or reading queue items other than through `showrunner queue …`;
+- editing or reading queue items other than through `channel-manager queue …`;
 - calling `approval_queue` or `terminal_approval` directly from Python;
 - yutu write commands and yutu MCP write tools, which would post without the queue;
 - reading or writing the channel's OAuth tokens and FAQ-reply consent;
@@ -24,12 +24,12 @@ from pathlib import Path
 CHANNEL_QUEUE = re.compile(r"channels/[^/\s'\"]+/queue(/|\b)")
 QUEUE_YAML = re.compile(r"(^|[\s'\"=/])queue/[^\s'\"]*\.ya?ml")
 CD_QUEUE = re.compile(r"\bcd\s+\S*queue/?(\s|$|&|;)")
-SHOWRUNNER_MODULES = (
+CHANNEL_MANAGER_MODULES = (
     "approval_queue|terminal_approval|engage|youtube_comments|google_signin|brake|publish"
     "|youtube_publish|tiktok_publish|autopilot|notify|published"
 )
-APPROVAL_CODE = re.compile(rf"\b(import|from)\s+({SHOWRUNNER_MODULES})\b")
-SHOWRUNNER_STATE = re.compile(r"\.showrunner\b")
+APPROVAL_CODE = re.compile(rf"\b(import|from)\s+({CHANNEL_MANAGER_MODULES})\b")
+CHANNEL_MANAGER_STATE = re.compile(r"\.channel-manager\b")
 REMOVE = re.compile(r"\b(rm|mv|unlink|rmdir|truncate|shred)\b")
 YUTU_WRITE = re.compile(
     r"\byutu\b.*\b(insert|update|delete|set|setModerationStatus|markAsSpam|rate)\b", re.DOTALL
@@ -37,7 +37,7 @@ YUTU_WRITE = re.compile(
 TOKEN_FILE = re.compile(
     r"(youtube\.token|tiktok-token|tiktok-app|client_secret|consent)[^/\s'\"]*\.json"
 )
-BRAKE_FILE = re.compile(r"\.showrunner/brake(/|\b)")
+BRAKE_FILE = re.compile(r"\.channel-manager/brake(/|\b)")
 MCP_YUTU_WRITE = re.compile(
     r"^mcp__.*yutu.*__.*(insert|update|delete|set|mark|rate)", re.IGNORECASE
 )
@@ -50,7 +50,7 @@ def decision(event: dict) -> dict | None:
     tool, tool_input = str(event.get("tool_name", "")), event.get("tool_input") or {}
     if MCP_YUTU_WRITE.search(tool):
         return deny(
-            "yutu write tools post without the approval queue; use `showrunner publish run`"
+            "yutu write tools post without the approval queue; use `channel-manager publish run`"
         )
     if tool in FILE_TOOLS:
         return file_decision(str(tool_input.get("file_path", "")))
@@ -61,44 +61,53 @@ def decision(event: dict) -> dict | None:
 
 def file_decision(path: str) -> dict | None:
     if CHANNEL_QUEUE.search(path):
-        return deny("queue items change only through `showrunner queue …` and `showrunner approve`")
+        return deny(
+            "queue items change only through `channel-manager queue …` and `channel-manager approve`"
+        )
     if TOKEN_FILE.search(path):
         return deny(
-            "OAuth tokens and consent are only written by `showrunner auth …` and `consent …`"
+            "OAuth tokens and consent are only written by `channel-manager auth …` and `consent …`"
         )
     if BRAKE_FILE.search(path):
-        return deny("the safety brake is cleared by the owner with `showrunner brake clear`")
+        return deny("the safety brake is cleared by the owner with `channel-manager brake clear`")
     return None
 
 
 def bash_decision(command: str, cwd: str) -> dict | None:
     if APPROVAL_CODE.search(command):
         return deny(
-            "showrunner's modules run through `showrunner …`; approvals are the owner's, in their terminal"
+            "channel-manager's modules run through `channel-manager …`; approvals are the owner's, in their terminal"
         )
     if YUTU_WRITE.search(command):
         return deny(
-            "uploads and edits go through `showrunner publish run`, after the owner approves"
+            "uploads and edits go through `channel-manager publish run`, after the owner approves"
         )
     if TOKEN_FILE.search(command):
-        return deny("OAuth tokens and consent stay unread; `showrunner doctor` reports their state")
-    if BRAKE_FILE.search(command) or (SHOWRUNNER_STATE.search(command) and REMOVE.search(command)):
-        return deny("the safety brake is cleared by the owner with `showrunner brake clear`")
+        return deny(
+            "OAuth tokens and consent stay unread; `channel-manager doctor` reports their state"
+        )
+    if BRAKE_FILE.search(command) or (
+        CHANNEL_MANAGER_STATE.search(command) and REMOVE.search(command)
+    ):
+        return deny("the safety brake is cleared by the owner with `channel-manager brake clear`")
     touches_queue = CHANNEL_QUEUE.search(command) or (
         in_workspace(cwd) and (QUEUE_YAML.search(command) or CD_QUEUE.search(command))
     )
     if touches_queue:
-        return deny("queue items change only through `showrunner queue …` and `showrunner approve`")
+        return deny(
+            "queue items change only through `channel-manager queue …` and `channel-manager approve`"
+        )
     return None
 
 
 def in_workspace(cwd: str) -> bool:
-    """True inside a showrunner workspace, so other projects' `queue/` dirs are left alone."""
+    """True inside a channel-manager workspace, so other projects' `queue/` dirs are left alone."""
     if not cwd:
         return False
     start = Path(cwd)
     return any(
-        (folder / ".showrunner" / "config.yaml").is_file() for folder in [start, *start.parents]
+        (folder / ".channel-manager" / "config.yaml").is_file()
+        for folder in [start, *start.parents]
     )
 
 
@@ -107,7 +116,7 @@ def deny(reason: str) -> dict:
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": f"showrunner: {reason}",
+            "permissionDecisionReason": f"channel-manager: {reason}",
         }
     }
 

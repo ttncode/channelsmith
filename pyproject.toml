@@ -1,5 +1,5 @@
 [project]
-name = "showrunner"
+name = "channel-manager"
 version = "0.0.1"
 description = "Claude Code plugin that manages your own YouTube and TikTok channels"
 requires-python = ">=3.11"
