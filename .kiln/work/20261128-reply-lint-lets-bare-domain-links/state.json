@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "id": "20261128-reply-lint-lets-bare-domain-links",
+  "status": "reviewed",
+  "session_id": "99b9cc72-aa10-4356-abf6-36a18ec66354",
+  "path": "bounded",
+  "type": "fix",
+  "auto": true,
+  "stage": "VERIFY",
+  "step": null,
+  "gates": {
+    "plan": {
+      "decision": "approved",
+      "artifact_sha": "d7b076190a105619d568f2daaefb8753ee9bfa80c4ed709cd5b900d6622b79fb",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-28T15:59:09.489Z"
+    },
+    "review": {
+      "decision": "approved",
+      "artifact_sha": "dfbb029c8701bb6901bc92a56c7b33b3a114f9103ee9969c0f70a8afb2c4d8fd",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-28T16:01:04.360Z"
+    }
+  },
+  "predicted": [],
+  "base": "fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47",
+  "last_verified": "fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47",
+  "dirty_at_open": [],
+  "verify": [
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 50,
+      "range": "fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47..fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47",
+      "phase": "full",
+      "tree": "4935ac3867cd0a9ebc3b5c1c23205d5a982c64fa"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 7583,
+      "range": "fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47..fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47",
+      "phase": "full",
+      "tree": "4935ac3867cd0a9ebc3b5c1c23205d5a982c64fa"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 52,
+      "range": "fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47..fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47",
+      "phase": "full",
+      "tree": "0477d42f01654d1f7decf229f7a1fb53c5988013"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 7847,
+      "range": "fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47..fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47",
+      "phase": "full",
+      "tree": "0477d42f01654d1f7decf229f7a1fb53c5988013"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 57,
+      "range": "fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47..fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47",
+      "phase": "full",
+      "tree": "c327a8fa48b543e5b90a509819ae1ef05c602775"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 8279,
+      "range": "fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47..fd39f441ad666c4ed75b79e2e620e8f7f7eb0f47",
+      "phase": "full",
+      "tree": "c327a8fa48b543e5b90a509819ae1ef05c602775"
+    }
+  ],
+  "pass": 1,
+  "carry_over": [],
+  "displaced": [],
+  "rules": [],
+  "knowledge": [],
+  "practices": [
+    {
+      "stage": "plan",
+      "ids": [
+        "planning-and-task-breakdown",
+        "observability-and-instrumentation"
+      ]
+    },
+    {
+      "stage": "review",
+      "ids": [
+        "reviewer",
+        "blind-hunter",
+        "edge-case-hunter",
+        "verification-gap",
+        "intent-alignment",
+        "code-review-specialist",
+        "security-auditor",
+        "test-engineer"
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "task/0",
+      "commits": {
+        ".": "33ef0c9c1de1c94019954acf350aa68889b0c1f6"
+      },
+      "at": "2026-11-28T15:54:02.738Z"
+    },
+    {
+      "name": "task/1",
+      "commits": {
+        ".": "4ae2e349f238ab432c1c784b4db7442918133118"
+      },
+      "at": "2026-11-28T15:54:43.287Z"
+    }
+  ],
+  "baseline": null
+}

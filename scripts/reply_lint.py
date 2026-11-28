@@ -7,6 +7,7 @@ four words or more repeated.
 """
 
 import re
+import unicodedata
 
 from vendor import tt_humanizer
 
@@ -15,7 +16,26 @@ MAX_EMOJI = 1
 SHARED_PHRASE_WORDS = 4
 OPENING_WORDS = 2
 STOCK_OPENINGS = ("thanks", "thank you", "great question")
-LINK = re.compile(r"https?://|www\.", re.IGNORECASE)
+LINK_ENDINGS = (
+    "com|org|net|io|me|edu|gov|co|ly|be|gl|tv|app|dev|info|ai|to|gg|ee|so|fm|xyz|link"
+    "|us|uk|ca|de|in|ru|cc|tk|shop|site|online"
+)
+# A label starts only where no word character or hyphen precedes it, and is never re-scanned:
+# that keeps a long run like `a-a-a-…` linear.
+LABEL = r"(?<![\w-])(?>[\w-]+)"
+# shortcut: a missing space before a listed ending (`it.Be well`), `ASP.NET`, `Terminal.app` and
+# "dot.com" are flagged too, and spaced or bracketed dots (`example . com`) are not; a false
+# alarm only stops a draft before the owner sees it. Widen when real drafts show either.
+LINK = re.compile(
+    rf"https?://|www\.|{LABEL}\.(?:{LINK_ENDINGS})\b|{LABEL}\.[^\W\d_]{{2,}}/"
+    r"|\b\d{1,3}(?:\.\d{1,3}){3}\b",
+    re.IGNORECASE,
+)
+# Full-width and ideographic dots, and zero-width characters, would hide a link from LINK.
+HIDDEN_LINK_CHARACTERS = {
+    0x3002: ".",
+    **dict.fromkeys((0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF)),
+}
 # Pictographs and symbols; skin-tone modifiers are part of the emoji before them.
 EMOJI = re.compile("[\U0001f000-\U0001f3fa\U0001f400-\U0001faff☀-➿⬀-⯿]")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
@@ -53,7 +73,7 @@ def reply_findings(draft: dict, *, approved: bool) -> list[dict]:
         ("emoji", len(EMOJI.findall(text)) > MAX_EMOJI, f"more than {MAX_EMOJI} emoji"),
         (
             "link",
-            bool(LINK.search(text)) and not approved,
+            has_link(text) and not approved,
             "a link outside an owner-approved FAQ answer",
         ),
         ("sentences", sentences > MAX_SENTENCES, f"{sentences} sentences, at most {MAX_SENTENCES}"),
@@ -64,6 +84,11 @@ def reply_findings(draft: dict, *, approved: bool) -> list[dict]:
         for rule, failed, detail in checks
         if failed
     ]
+
+
+def has_link(text: str) -> bool:
+    visible = unicodedata.normalize("NFKC", text).translate(HIDDEN_LINK_CHARACTERS)
+    return bool(LINK.search(visible))
 
 
 def has_ai_tell(text: str) -> bool:

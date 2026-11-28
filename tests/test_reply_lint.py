@@ -1,3 +1,5 @@
+import time
+
 from reply_lint import lint_replies
 
 
@@ -86,3 +88,75 @@ def test_approved_faq_answers_may_repeat():
         lint_replies([draft("a", answer), draft("b", answer)], faq_answers=frozenset({answer}))
         == []
     )
+
+
+def link_flags(texts, **options):
+    findings = lint_replies(
+        [draft(str(index), text) for index, text in enumerate(texts)], **options
+    )
+    return ["link" in rules(findings, str(index)) for index in range(len(texts))]
+
+
+def test_a_bare_domain_is_a_link():
+    texts = ["Read it at doi.org/10.1037/h0054651", "DM me on wa.me/123", "See Example.COM"]
+
+    assert link_flags(texts) == [True] * len(texts)
+
+
+def test_short_link_and_creator_hosts_are_links():
+    texts = [
+        "youtu.be/abc123",
+        "bit.ly/xyz",
+        "t.co/x",
+        "amzn.to/x",
+        "Join discord.gg/abc",
+        "linktr.ee/me",
+        "Try claude.ai",
+        "example.xyz",
+        "bbc.co.uk",
+        "Mail me@site.com",
+    ]
+
+    assert link_flags(texts) == [True] * len(texts)
+
+
+def test_a_domain_with_a_path_is_a_link_whatever_its_ending():
+    assert link_flags(["See site.travel/deals", "Go to 1.2.3.4 now"]) == [True, True]
+
+
+def test_unicode_tricks_do_not_hide_a_link():
+    texts = [
+        "example\uff0ecom",
+        "example\u3002com",
+        "\u0435xample.com",
+        "\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45.\uff43\uff4f\uff4d",
+        "example.c\u200bom",
+    ]
+
+    assert link_flags(texts) == [True] * len(texts)
+
+
+def test_an_approved_answer_may_hold_a_bare_domain():
+    answer = "See doi.org/10.1037/h0054651"
+
+    assert lint_replies([draft("a", answer)], faq_answers=frozenset({answer})) == []
+
+
+def test_dotted_words_that_are_not_links_stay_clean():
+    texts = [
+        "Yes, e.g. the 0:40 bit.",
+        "It runs on Node.js today.",
+        "Gilovich et al. 2000.",
+        "Tell me. Then we talk.",
+        "U.S. gov data, v1.5 of it.",
+    ]
+
+    assert link_flags(texts) == [False] * len(texts)
+
+
+def test_a_long_hyphen_run_is_checked_quickly():
+    started = time.perf_counter()
+
+    lint_replies([draft("a", "a-" * 30_000)])
+
+    assert time.perf_counter() - started < 1
