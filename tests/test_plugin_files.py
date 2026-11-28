@@ -145,3 +145,11 @@ def test_manage_skill_and_route():
         "playlist-add",
     ):
         assert f"`{action}`" in skill
+
+
+def test_trends_skill_names_the_keyless_pull():
+    skill = (ROOT / "skills" / "research-trends" / "SKILL.md").read_text(encoding="utf-8")
+
+    assert "channel-manager trends pull" in skill and "share_of_top" in skill
+    for host in ("trends.google.com", "wikimedia.org", "hn.algolia.com"):
+        assert host in skill

@@ -22,6 +22,7 @@ import autopilot
 import doctor
 import ideas
 import publish
+import trend_sources
 import yaml
 import youtube_manage
 from analyze import IDEA_ID, pull_week, write_dropoffs
@@ -132,6 +133,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_snapshot_commands(commands)
     add_search_command(commands)
     add_trend_score_command(commands)
+    add_trends_commands(commands)
     add_queue_commands(commands)
     add_reference_commands(commands)
     add_publish_commands(commands)
@@ -292,6 +294,17 @@ def add_trend_score_command(commands) -> None:
     trend.add_argument("--current-vph", type=float)
     trend.add_argument("--peak-vph", type=float)
     trend.add_argument("--baseline-uploads", type=int, required=True)
+
+
+def add_trends_commands(commands) -> None:
+    trends = commands.add_parser("trends").add_subparsers(required=True)
+    pull = command(trends, "pull", run_trends_pull)
+    pull.add_argument(
+        "--source",
+        action="append",
+        choices=trend_sources.SOURCES,
+        help="repeat for several; default: all",
+    )
 
 
 def add_queue_commands(commands) -> None:
@@ -525,6 +538,23 @@ def chosen_stage(arguments) -> str:
     if arguments.stage is None and all(value is not None for value in vph_inputs):
         return trend_stage(arguments.first_seen, datetime.now(UTC), *vph_inputs[1:])
     raise ValueError("give either --stage, or all of --first-seen, --current-vph and --peak-vph")
+
+
+def run_trends_pull(arguments) -> dict:
+    """Today's keyless hot-topic signals into `trends/signals/`; a failing feed is reported."""
+    channel_md = single_channel(arguments.start)
+    now = utc_now()
+    pulled = trend_sources.pull_signals(
+        load_channel_profile(channel_md),
+        sources=list(dict.fromkeys(arguments.source or trend_sources.SOURCES)),
+        fetch=trend_sources.fetch_url,
+        now=now,
+    )
+    if not pulled["signals"]:
+        reasons = "; ".join(f"{error['source']}: {error['error']}" for error in pulled["errors"])
+        raise ProviderError(f"every trend feed failed: {reasons}")
+    paths = trend_sources.write_signals(channel_md.parent, pulled, now=now)
+    return {"files": [str(path) for path in paths], "errors": pulled["errors"]}
 
 
 def run_queue_add(arguments) -> dict:

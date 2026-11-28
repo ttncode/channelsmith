@@ -115,6 +115,7 @@ Licences and activity were checked on GitHub on 2026-11-25. "Use" means installi
 | TikTok skills: hooks, captions, planning, profile, trend mapping, repurposing | [sergebulaev/tiktok-skills](https://github.com/sergebulaev/tiktok-skills) | MIT, 145★ | Use as an installed plugin. channel-manager passes it channel context. |
 | Social research: outlier finder, competitor research, comment mining, trend discovery, transcripts | [ScrapeCreators/social-media-research-skills](https://github.com/ScrapeCreators/social-media-research-skills) | MIT, 7.9k★ | Use as an installed plugin. It also serves as the default `research-provider` for TikTok, and needs a paid API key. |
 | Cross-platform chatter from Reddit, HN, X and the web | last30days plugin | MIT | Use for trend signals and niche validation. |
+| Daily hot topics: Google Trends RSS, Wikimedia pageviews, Hacker News (Algolia) | Public feeds, no key | n/a | Use through `trends pull` (`scripts/trend_sources.py`, standard library). |
 | Google Trends with the YouTube search filter | [flack0x/trendspyg](https://github.com/flack0x/trendspyg) | MIT, 68★ | Use behind the trends adapter. It is unofficial, so switch to the official Google Trends API if alpha access is granted. |
 | Niche reverse-engineering | [jutsuhq/reverse-niche-skill](https://github.com/jutsuhq/reverse-niche-skill) | MIT, 4★ | Reference for P0 prompts only. Low adoption, so do not depend on it. |
 | Outlier and VSR method | [shkuratovdesigner/yuben-app](https://github.com/shkuratovdesigner/yuben-app), [BrandonChin827/youtube-outliers-claude-code](https://github.com/BrandonChin827/youtube-outliers-claude-code) | MIT, 21★ and 3★ | Reference for the method. Re-implement it as a small script: about 100 lines, and too small to justify a dependency. |
@@ -437,7 +438,9 @@ The agent's CLI writes the queue: it queues pending items, records outcomes and 
 2. VPH from snapshots every 12 h.
 3. Google Trends filtered to YouTube search, via trendspyg.
 4. Studio Trends or Ask Studio, pasted by the owner.
-5. The regional `mostPopular` chart, as context only.
+5. The regional `mostPopular` chart, as context only (since 2025-07-21 it draws only on the Music, Movies and Gaming charts).
+
+**Hot topics, keyless:** `trends pull` reads Google Trends' daily RSS per region, Wikimedia's top pageviews for the channel's language (the wiki's own pages and its main page left out, in any language) and the Hacker News front page (Algolia). A run where every feed fails exits with an error. Each item keeps its feed's number and a code-computed `share_of_top` (value ÷ the day's top), which may stand in for V; the LLM judges R and drops what is off-niche. Checked live 2026-11-28; Google publishes no terms for the RSS feed.
 
 **TikTok signals:**
 
