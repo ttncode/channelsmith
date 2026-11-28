@@ -3,6 +3,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
+import publish
 import pytest
 import yaml
 from approval_queue import decide, read_item
@@ -12,6 +13,7 @@ from workspace import add_brand, add_channel, init_workspace
 
 NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
 IDEA = "2026-12-01-trees"
+VIDEO_SECONDS = 45.0
 YOUTUBE_PACKAGE = {
     "title": "Trees talk",
     "description": "d",
@@ -32,9 +34,16 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
 
-def make_ready(
-    tmp_path, *, platform="youtube", publish="after-batch", qc="pass", lint="pass", idea=IDEA
-):
+def ffprobe_ok(argv):
+    return subprocess.CompletedProcess(argv, 0, json.dumps({"format": {"duration": "45.004"}}), "")
+
+
+@pytest.fixture(autouse=True)
+def video_length(monkeypatch):
+    monkeypatch.setattr(publish, "default_probe", ffprobe_ok)
+
+
+def make_ready(tmp_path, *, platform="youtube", publish="after-batch", idea=IDEA):
     root = tmp_path / "channels"
     init_workspace(root)
     add_brand(root, "acme")
@@ -47,17 +56,9 @@ def make_ready(
         encoding="utf-8",
     )
     channel = channel_md.parent
-    (channel / "scripts" / idea).mkdir(parents=True)
-    (channel / "scripts" / idea / "script.check.json").write_text(
-        json.dumps({"status": lint}), encoding="utf-8"
-    )
-    render = channel / "renders" / idea
+    render = channel / "videos" / idea
     render.mkdir(parents=True)
-    (render / "qc-report.json").write_text(json.dumps({"status": qc}), encoding="utf-8")
-    (render / "qc-report.md").write_text(
-        "# QC\n\n## Overrides\n\n- none recorded\n", encoding="utf-8"
-    )
-    (render / "final.mp4").write_bytes(b"video")
+    (render / "video.mp4").write_bytes(b"video")
     package = YOUTUBE_PACKAGE if platform == "youtube" else TIKTOK_PACKAGE
     (render / "package.yaml").write_text(yaml.safe_dump(package), encoding="utf-8")
     return channel_md
@@ -75,22 +76,15 @@ def test_queue_publish_writes_item(tmp_path, home):
     assert item["kind"] == "publish"
     assert item["payload"]["idea_id"] == IDEA
     assert item["payload"]["package"]["category_id"] == 27
+    assert item["payload"]["duration_s"] == VIDEO_SECONDS
 
 
-@pytest.mark.parametrize(("lint", "qc", "gate"), [("fail", "pass", "lint"), ("pass", "fail", "QC")])
-def test_gates_refuse(tmp_path, home, lint, qc, gate):
-    with pytest.raises(ValueError, match=gate):
-        queue_publish(make_ready(tmp_path, lint=lint, qc=qc), IDEA, now=NOW)
+def test_queue_needs_the_owners_video(tmp_path, home):
+    channel_md = make_ready(tmp_path)
+    (channel_md.parent / "videos" / IDEA / "video.mp4").unlink()
 
-
-def test_qc_override_lets_it_through(tmp_path, home):
-    channel_md = make_ready(tmp_path, qc="fail")
-    report = channel_md.parent / "renders" / IDEA / "qc-report.md"
-    report.write_text(
-        "# QC\n\n## Overrides\n\n- 2026-11-25 owner: tail ok, it loops\n", encoding="utf-8"
-    )
-
-    assert queue_publish(channel_md, IDEA, now=NOW).is_file()
+    with pytest.raises(ValueError, match=r"no video\.mp4"):
+        queue_publish(channel_md, IDEA, now=NOW)
 
 
 def test_queue_twice_refused(tmp_path, home):
@@ -115,6 +109,7 @@ def test_batch_approval_publishes_under_after_batch(tmp_path, home):
         (channel_md.parent / "published" / f"{IDEA}.yaml").read_text(encoding="utf-8")
     )
     assert record["video_id"] == "vid1"
+    assert record["duration_s"] == VIDEO_SECONDS
     assert "vid1" in (channel_md.parent / "published" / "publish-log.md").read_text(
         encoding="utf-8"
     )
@@ -233,7 +228,7 @@ def published_record(channel_md):
 )
 def test_go_live_time(tmp_path, home, change, go_live):
     channel_md = make_ready(tmp_path, publish="never")
-    package = channel_md.parent / "renders" / IDEA / "package.yaml"
+    package = channel_md.parent / "videos" / IDEA / "package.yaml"
     package.write_text(yaml.safe_dump({**YOUTUBE_PACKAGE, **change}), encoding="utf-8")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
     approve(item_path)
@@ -245,7 +240,7 @@ def test_go_live_time(tmp_path, home, change, go_live):
 
 def test_publish_at_passed_by_run_time_is_refused(tmp_path, home):
     channel_md = make_ready(tmp_path, publish="never")
-    package = channel_md.parent / "renders" / IDEA / "package.yaml"
+    package = channel_md.parent / "videos" / IDEA / "package.yaml"
     package.write_text(
         yaml.safe_dump({**YOUTUBE_PACKAGE, "publish_at": "2026-11-26T09:00:00Z"}), encoding="utf-8"
     )
@@ -261,7 +256,7 @@ def test_video_changed_after_approval_is_refused(tmp_path, home):
     channel_md = make_ready(tmp_path, publish="never")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
     approve(item_path)
-    (channel_md.parent / "renders" / IDEA / "final.mp4").write_bytes(b"another video")
+    (channel_md.parent / "videos" / IDEA / "video.mp4").write_bytes(b"another video")
 
     with pytest.raises(ValueError, match="changed since"):
         run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
@@ -271,7 +266,7 @@ def test_item_being_published_elsewhere_is_refused(tmp_path, home):
     channel_md = make_ready(tmp_path, publish="never")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
     approve(item_path)
-    (channel_md.parent / "renders" / IDEA / ".publishing").write_text("", encoding="utf-8")
+    (channel_md.parent / "videos" / IDEA / ".publishing").write_text("", encoding="utf-8")
 
     with pytest.raises(ValueError, match="already being published"):
         run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
@@ -295,31 +290,20 @@ def test_failed_upload_needs_retry_flag_to_requeue(tmp_path, home):
     assert queue_publish(channel_md, IDEA, now=NOW, retry=True).is_file()
 
 
-def test_section_after_overrides_is_not_an_override(tmp_path, home):
-    channel_md = make_ready(tmp_path, qc="fail")
-    report = channel_md.parent / "renders" / IDEA / "qc-report.md"
-    report.write_text(
-        "# QC\n\n## Overrides\n\n- none recorded\n\n## Notes\n\nfine\n", encoding="utf-8"
-    )
-
-    with pytest.raises(ValueError, match="QC"):
-        queue_publish(channel_md, IDEA, now=NOW)
-
-
 def test_approval_body_shows_what_goes_public(tmp_path, home):
     channel_md = make_ready(tmp_path)
 
     body = read_item(queue_publish(channel_md, IDEA, now=NOW))["body"]
 
-    for text in ("privacy: private", "AI disclosure: no", "QC: pass", "review.md"):
+    for text in ("privacy: private", "AI disclosure: no", "length: 45.0 s", "video.mp4"):
         assert text in body
 
 
-def test_batch_lists_qc_for_each_item(tmp_path, home):
+def test_batch_lists_each_item(tmp_path, home):
     channel_md = make_ready(tmp_path)
     queue_publish(channel_md, IDEA, now=NOW)
 
-    assert "QC: pass" in read_item(queue_batch(channel_md, week="2026-W49"))["body"]
+    assert "Publish Trees talk" in read_item(queue_batch(channel_md, week="2026-W49"))["body"]
 
 
 def test_inbox_mode_end_to_end(tmp_path, home):
@@ -383,3 +367,56 @@ def test_braked_channel_publishes_nothing(tmp_path, home):
 
     with pytest.raises(ValueError, match="brake"):
         run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_length_is_read_from_ffprobe(tmp_path, home):
+    channel_md = make_ready(tmp_path)
+
+    item = read_item(queue_publish(channel_md, IDEA, now=NOW, runner=ffprobe_ok))
+
+    assert item["payload"]["duration_s"] == 45.0
+
+
+@pytest.mark.parametrize("duration", [None, "N/A", "0"])
+def test_video_without_a_length_is_refused_by_name(tmp_path, home, duration):
+    channel_md = make_ready(tmp_path)
+    answer = json.dumps({"format": {"duration": duration} if duration else {}})
+
+    with pytest.raises(ValueError, match=r"video\.mp4.*no length"):
+        queue_publish(
+            channel_md,
+            IDEA,
+            now=NOW,
+            runner=lambda argv: subprocess.CompletedProcess(argv, 0, answer, ""),
+        )
+
+
+def test_symlinked_video_is_refused(tmp_path, home):
+    channel_md = make_ready(tmp_path)
+    video = channel_md.parent / "videos" / IDEA / "video.mp4"
+    video.unlink()
+    (tmp_path / "elsewhere.mp4").write_bytes(b"other")
+    video.symlink_to(tmp_path / "elsewhere.mp4")
+
+    with pytest.raises(ValueError, match="link"):
+        queue_publish(channel_md, IDEA, now=NOW)
+
+
+def test_item_queued_before_videos_replaced_renders_says_queue_again(tmp_path, home):
+    channel_md = make_ready(tmp_path)
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    text = item_path.read_text(encoding="utf-8")
+    item_path.write_text(text.replace("  video: ", "  final: "), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="queue it again"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_batch_shows_privacy_and_ai_disclosure(tmp_path, home):
+    channel_md = make_ready(tmp_path)
+    queue_publish(channel_md, IDEA, now=NOW)
+
+    body = read_item(queue_batch(channel_md, week="2026-W49"))["body"]
+
+    assert "private" in body and "AI disclosure: no" in body

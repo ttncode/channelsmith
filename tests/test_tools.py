@@ -4,9 +4,7 @@ import pytest
 from tools import (
     ToolError,
     ffmpeg_argv,
-    hyperframes_argv,
     run_tool,
-    whisperx_argv,
     yt_dlp_subtitles_argv,
 )
 
@@ -31,36 +29,7 @@ def test_yt_dlp_argv(tmp_path):
     ]
 
 
-def test_whisperx_argv(tmp_path):
-    assert whisperx_argv(tmp_path / "voice.wav", "en", tmp_path) == [
-        "whisperx",
-        str(tmp_path / "voice.wav"),
-        "--model",
-        "small",
-        "--language",
-        "en",
-        "--device",
-        "cpu",
-        "--compute_type",
-        "int8",
-        "--vad_method",
-        "silero",
-        "--output_format",
-        "json",
-        "--output_dir",
-        str(tmp_path),
-    ]
-
-
-def test_hyperframes_and_ffmpeg_argv():
-    assert hyperframes_argv("check", "dir", "--json") == [
-        "npx",
-        "--yes",
-        "hyperframes@0.9.94",
-        "check",
-        "dir",
-        "--json",
-    ]
+def test_ffmpeg_argv():
     assert ffmpeg_argv("-i", "a.wav") == ["ffmpeg", "-hide_banner", "-y", "-i", "a.wav"]
 
 
@@ -84,10 +53,6 @@ def test_yt_dlp_asks_for_creator_and_auto_subtitles(tmp_path):
     argv = yt_dlp_subtitles_argv("u", "en", tmp_path)
 
     assert "--write-subs" in argv and "--write-auto-subs" in argv
-
-
-def test_hyperframes_is_pinned():
-    assert hyperframes_argv("check")[:3] == ["npx", "--yes", "hyperframes@0.9.94"]
 
 
 def test_timeout_is_tool_error():

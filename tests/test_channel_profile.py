@@ -69,7 +69,6 @@ def test_defaults_filled(tmp_path):
     profile = load_channel_profile(write_channel(tmp_path, BRAND, CHANNEL))
 
     assert profile["auto_approve"]["replies"] == []
-    assert profile["providers"]["local_measure"] is False
     assert profile["providers"]["transcripts"] == "auto"
 
 
@@ -122,15 +121,12 @@ def test_tilde_credentials_valid(tmp_path):
         ({"handle": "acme"}, "handle"),
         ({"id": "youtube-other"}, "id must be"),
         ({"voice": {"persona": 5}}, "voice.persona"),
-        ({"voice": {"tts": "siri"}}, "voice.tts"),
-        ({"voice": {"wps_measured": 0}}, "voice.wps_measured"),
         ({"auto_approve": {"replies": ["praise"]}}, "auto_approve.replies"),
         ({"auto_approve": {"replies": [{"faq": True}]}}, "auto_approve.replies"),
         ({"auto_approve": {"publish": "always"}}, "auto_approve.publish"),
         ({"notify": "email"}, "notify"),
         ({"providers": {"research": "google"}}, "providers.research"),
         ({"providers": {"transcripts": "yes"}}, "providers.transcripts"),
-        ({"providers": {"local_measure": "no"}}, "providers.local_measure"),
         ({"credentials": "./secrets"}, "credentials"),
     ],
 )
@@ -225,3 +221,15 @@ def test_faq_auto_approve_accepted(tmp_path):
 def test_optional_publish_settings_validated(tmp_path, override, field):
     with pytest.raises(ChannelProfileError, match=field.replace(".", r"\.")):
         load_channel_profile(write_channel(tmp_path, BRAND, {**CHANNEL, **override}))
+
+
+def test_fields_of_the_removed_production_flow_are_ignored(tmp_path):
+    channel = {
+        **CHANNEL,
+        "voice": {"tts": "siri", "wps_measured": 0, "persona": "calm"},
+        "providers": {"research": "yt-official", "local_measure": "no"},
+    }
+
+    profile = load_channel_profile(write_channel(tmp_path, BRAND, channel))
+
+    assert profile["voice"]["persona"] == "calm"

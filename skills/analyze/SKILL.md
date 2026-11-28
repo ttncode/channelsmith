@@ -25,9 +25,9 @@ Every number in the review comes from these commands. Never estimate, round diff
 
 ## 2. Drop-offs (YouTube long videos)
 
-`showrunner analyze dropoffs --week YYYY-Www` adds to `analytics/dropoffs-<week>.md` every curve no report covered yet, whenever it was pulled; sections and labels already in the file are kept, so re-running is safe. Each drop gives its time, the beat it falls in (timed from the rendered beat audio when it exists), how far the curve fell against the channel's median, and any speech gap nearby. A curve that cannot be judged yet (fewer than 3 other long videos with a curve, or no render duration) is listed under "Waiting" and judged on a later run.
+`showrunner analyze dropoffs --week YYYY-Www` adds to `analytics/dropoffs-<week>.md` every curve no report covered yet, whenever it was pulled; sections and labels already in the file are kept, so re-running is safe. Each drop gives its time and how far the curve fell against the channel's median. A curve that cannot be judged yet (fewer than 3 other long videos with a curve, or no length in its publish record) is listed under "Waiting" and judged on a later run. A video published before the plugin recorded lengths waits until the owner adds `duration_s: <seconds>` to `published/<idea-id>.yaml`.
 
-For each drop, read that beat in `scripts/<idea-id>/script.md` and the gap, then fill the empty `label:` line with a short name for the cause, such as `slow setup`, `static for 6 s`, `payoff given away` or `off-promise`. Reuse an existing label when it fits, so patterns can be counted. Leave a label blank rather than guess.
+For each drop, ask the owner what happens in the video at that time (or read the video's own captions when they are at hand), then fill the empty `label:` line with a short name for the cause, such as `slow setup`, `static for 6 s`, `payoff given away` or `off-promise`. Reuse an existing label when it fits, so patterns can be counted. Leave a label blank rather than guess.
 
 Shorts get no drop-off report: loops inflate their curves (open question 10). Judge them by `average_view_percentage` and `engaged_share` in the review (engaged views ÷ views, a stand-in for Studio's "stayed to watch").
 
@@ -37,8 +37,8 @@ Shorts get no drop-off report: loops inflate their curves (open question 10). Ju
 
 - What the KPIs say, in two or three sentences.
 - Why the top and bottom videos differ, citing their numbers and drop labels.
-- One or two concrete changes for next week's scripts.
+- One or two concrete changes for next week's videos.
 
 ## 4. Learnings
 
-Each label in `learning_candidates` was seen in 3 or more videos and is not yet in `learnings.md`. Offer each one to the owner as a line for `learnings.md` (what to do differently, and the videos it came from). Add it once the owner agrees. `script`, the QC warnings and the review rubric read `learnings.md`.
+Each label in `learning_candidates` was seen in 3 or more videos and is not yet in `learnings.md`. Offer each one to the owner as a line for `learnings.md` (what to do differently, and the videos it came from). Add it once the owner agrees. `ideate-plan` and the weekly review read `learnings.md`.

@@ -129,7 +129,7 @@ class TikTokClient:
         """Upload `final` to the owner's TikTok inbox; returns the publish id."""
         size = final.stat().st_size
         if size == 0:
-            raise ProviderError(f"{final} is empty: render it again before posting")
+            raise ProviderError(f"{final} is empty: export the video again before posting")
         chunk_size, count = chunk_plan(size)
         source = {
             "source": "FILE_UPLOAD",

@@ -1,6 +1,6 @@
-"""Package helpers computed from the script and the render (design §8.5 step 5).
+"""Read and validate `videos/<id>/package.yaml`, the metadata a video is published with.
 
-The LLM writes titles, descriptions and tags; chapter times come from code.
+The LLM writes titles, descriptions and tags; code checks them against the platform's limits.
 """
 
 from datetime import datetime
@@ -8,10 +8,6 @@ from pathlib import Path
 
 import yaml
 from snapshot import format_instant, parse_instant
-
-MIN_CHAPTERS = 3
-MIN_CHAPTER_SECONDS = 10
-FALLBACK_TITLE_WORDS = 6
 
 
 def format_timestamp(seconds: float) -> str:
@@ -22,38 +18,6 @@ def format_timestamp(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
 
 
-def chapters(script: dict, durations: list[float]) -> list[str]:
-    """YouTube chapter lines for a long video, one per run of beats lasting 10 s or more.
-
-    `durations` are the beats' spoken lengths in seconds. YouTube needs the first chapter at
-    0:00, at least 3 chapters and each 10 s or longer; otherwise there are none.
-    """
-    if len(durations) != len(script["beats"]):
-        raise ValueError("chapters need one duration per beat (0 for a silent beat)")
-    if script["format"] != "long":
-        return []
-
-    starts, elapsed = [], 0.0
-    for beat, duration in zip(script["beats"], durations, strict=True):
-        if duration > 0 and (not starts or elapsed - starts[-1][0] >= MIN_CHAPTER_SECONDS):
-            starts.append((elapsed, chapter_title(beat)))
-        elapsed += duration
-    if starts and elapsed - starts[-1][0] < MIN_CHAPTER_SECONDS:
-        starts.pop()
-
-    if len(starts) < MIN_CHAPTERS:
-        return []
-    return [f"{format_timestamp(start)} {title}" for start, title in starts]
-
-
-def chapter_title(beat: dict) -> str:
-    if beat.get("on_screen"):
-        return beat["on_screen"]
-    words = beat["voiceover"].split()[:FALLBACK_TITLE_WORDS]
-    title = " ".join(words).rstrip(".,!?")
-    return title[:1].upper() + title[1:]
-
-
 YOUTUBE_PRIVACY = ("private", "unlisted", "public")
 TITLE_MAX = 100
 DESCRIPTION_MAX = 5000
@@ -62,7 +26,7 @@ TIKTOK_PRIVACY = ("PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CR
 
 
 def read_package(path: Path, *, platform: str, now: datetime) -> dict:
-    """The validated `renders/<id>/package.yaml` for one platform (the package skill writes it).
+    """The validated `videos/<id>/package.yaml` for one platform (the package skill writes it).
 
     Raises ValueError naming the field that is missing or wrong.
     """
@@ -77,7 +41,7 @@ def read_package(path: Path, *, platform: str, now: datetime) -> dict:
     return tiktok_package(data)
 
 
-def youtube_package(data: dict, render_dir: Path, now: datetime) -> dict:
+def youtube_package(data: dict, video_dir: Path, now: datetime) -> dict:
     title, description = data.get("title"), data.get("description", "")
     expect(
         isinstance(title, str) and 0 < len(title) <= TITLE_MAX and not set(title) & {"<", ">"},
@@ -111,7 +75,7 @@ def youtube_package(data: dict, render_dir: Path, now: datetime) -> dict:
         "publish_at": scheduled_time(data.get("publish_at"), privacy, now),
         "made_for_kids": made_for_kids,
         "ai_disclosure": data["ai_disclosure"],
-        "thumbnail": thumbnail_inside(data.get("thumbnail"), render_dir),
+        "thumbnail": thumbnail_inside(data.get("thumbnail"), video_dir),
         "playlist_id": data.get("playlist_id"),
     }
 
@@ -127,14 +91,14 @@ def scheduled_time(publish_at, privacy: str, now: datetime) -> str | None:
     return format_instant(instant)
 
 
-def thumbnail_inside(thumbnail, render_dir: Path) -> str | None:
-    """A thumbnail path relative to the render dir that stays inside it."""
+def thumbnail_inside(thumbnail, video_dir: Path) -> str | None:
+    """A thumbnail path relative to the video's folder that stays inside it."""
     if thumbnail is None:
         return None
-    resolved = (render_dir / str(thumbnail)).resolve()
+    resolved = (video_dir / str(thumbnail)).resolve()
     expect(
-        not Path(str(thumbnail)).is_absolute() and resolved.is_relative_to(render_dir.resolve()),
-        "thumbnail must be a file inside the render dir",
+        not Path(str(thumbnail)).is_absolute() and resolved.is_relative_to(video_dir.resolve()),
+        "thumbnail must be a file inside the video's folder",
     )
     return str(thumbnail)
 

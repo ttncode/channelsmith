@@ -11,8 +11,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 Runner = Callable[[list[str]], subprocess.CompletedProcess]
-# Pinned so a new release never runs unreviewed on the owner's machine (supply chain).
-HYPERFRAMES = "hyperframes@0.9.94"
 STEP_TIMEOUT_SECONDS = 3600
 
 
@@ -80,33 +78,6 @@ def yt_dlp_subtitles_argv(url: str, language: str, out_dir: Path) -> list[str]:
         str(out_dir / "%(id)s.%(ext)s"),
         url,
     ]
-
-
-def whisperx_argv(audio: Path, language: str, out_dir: Path) -> list[str]:
-    """Word-level transcription on CPU; writes `<out_dir>/<audio stem>.json`."""
-    return [
-        "whisperx",
-        str(audio),
-        "--model",
-        "small",
-        "--language",
-        language,
-        "--device",
-        "cpu",
-        "--compute_type",
-        "int8",
-        # The default pyannote VAD checkpoint is refused by torch.load(weights_only=True), torch 2.6+.
-        "--vad_method",
-        "silero",
-        "--output_format",
-        "json",
-        "--output_dir",
-        str(out_dir),
-    ]
-
-
-def hyperframes_argv(*args: str) -> list[str]:
-    return ["npx", "--yes", HYPERFRAMES, *args]
 
 
 def ffmpeg_argv(*args: str) -> list[str]:

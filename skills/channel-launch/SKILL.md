@@ -1,6 +1,6 @@
 ---
 name: channel-launch
-description: Launch a showrunner channel from zero through gated phases P0 niche, P1 brand and P2 accounts (later phases P3–P5 come with the produce, publish and analyze skills). Use when the owner starts a new channel, runs /channel launch, or /channel next finds a channel in P0–P2.
+description: Launch a showrunner channel from zero through gated phases P0 niche, P1 brand and P2 accounts (later phases P3–P5 come with the ideate-plan, publish and analyze skills). Use when the owner starts a new channel, runs /channel launch, or /channel next finds a channel in P0–P2.
 ---
 
 # Channel launch
@@ -40,4 +40,4 @@ A phase moves on only when every gate item is met and the owner approved its dec
 
 1. Show the owner the P2 items of `launch-checklist.md`. The owner creates the accounts and ticks each box; never create an account or sign in for them.
 2. Walk through the credentials setup that `showrunner doctor` asks for.
-3. When every P2 box is ticked and `showrunner doctor` passes, set `phase: P3` and tell the owner phase 1 of the launch is done. P3 needs the phase 2 skills.
+3. When every P2 box is ticked and `showrunner doctor` passes, set `phase: P3` and tell the owner phase 1 of the launch is done. In P3 the owner makes the first videos (5 long or 10 Shorts) from the approved plan; the plugin plans, packages and publishes them.

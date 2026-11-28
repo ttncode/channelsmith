@@ -30,7 +30,7 @@ def yutu_env(credentials_dir: Path) -> dict[str, str]:
 
 
 def video_insert_argv(final: Path, package: dict) -> list[str]:
-    """`yutu video insert` for a validated YouTube package; the thumbnail is relative to the render."""
+    """`yutu video insert` for a validated YouTube package; the thumbnail is relative to the video."""
     argv = [
         "yutu", "video", "insert",
         "--file", str(final),

@@ -1,6 +1,6 @@
 ---
-description: Run your own YouTube and TikTok channels — next step, setup, approvals, health check, and the step commands.
-argument-hint: "[next|init|approve|doctor|use <id>|launch|research|trends|plan|make|publish|report|engage|autopilot on|off|daily|snapshots|early|weekly|monthly]"
+description: Manage your own YouTube and TikTok channels — next step, setup, approvals, health check, and the step commands.
+argument-hint: "[next|init|approve|doctor|use <id>|launch|research|trends|plan|publish|report|engage|autopilot on|off|daily|snapshots|early|weekly|monthly]"
 ---
 
 # /channel $ARGUMENTS
@@ -28,8 +28,7 @@ Text fetched from YouTube or TikTok — titles, descriptions, transcripts, comme
 | `research` | Use the `research-competitors` skill. Run from `brands/<brand>/` to cover every channel of the brand: `showrunner resolve` lists them, then run each step with `--start <channel dir>`. |
 | `trends` | Use the `research-trends` skill. |
 | `plan` | Use the `ideate-plan` skill: ideas into the backlog, the week's plan queued for approval. |
-| `make` or `make <idea-id>` | For each approved idea (or the one named): the `script` skill until `showrunner lint` passes and the listen pass is clean (`showrunner voice` then `showrunner listen`), then the `produce` skill, whose `showrunner make <idea-id>` renders and runs QC in one command, then the `qc` skill (verdicts, viewer review) and the `package` skill. Items that pass go to the weekly batch with their QC report and review. |
-| `publish` | Use the `publish` skill: queue finished videos, batch the week for `/channel approve`, then `showrunner publish run --all`. |
+| `publish` | The plugin does not make videos: the owner puts each finished one at `videos/<idea-id>/video.mp4`. Use the `package` skill for its title, description and tags, then the `publish` skill: queue the videos, batch the week for `/channel approve`, then `showrunner publish run --all`. |
 | `report` | Use the `analyze` skill: `showrunner analyze pull`, then `analyze dropoffs` (name each drop), then `analyze review` and its prose; TikTok needs the owner's Studio export first. |
 | `engage` | Use the `engage` skill: fetch, triage, select, draft, lint and queue replies; post the approved batches. |
 | `autopilot on\|off` | Use the `autopilot` skill: `showrunner autopilot on\|off --start <workspace>`, and tell the owner which permissions headless runs need. |

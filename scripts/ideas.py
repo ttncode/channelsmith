@@ -7,7 +7,7 @@ import yaml
 from approval_queue import slugify
 
 BACKLOG = Path("ideas") / "backlog.yaml"
-STATUSES = ("proposed", "approved", "scripted", "produced", "dropped")
+STATUSES = ("proposed", "approved", "ready", "dropped")
 FORMATS = ("short", "long")
 PILLARS = ("hub", "hero", "help")
 

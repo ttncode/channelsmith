@@ -33,7 +33,7 @@ def test_env_uses_absolute_paths_under_root(tmp_path):
 
 
 def test_insert_argv(tmp_path):
-    final = tmp_path / "final.mp4"
+    final = tmp_path / "video.mp4"
 
     argv = video_insert_argv(final, PACKAGE)
 
@@ -54,7 +54,7 @@ def test_insert_argv(tmp_path):
 def test_insert_argv_without_optionals(tmp_path):
     package = {**PACKAGE, "publish_at": None, "thumbnail": None, "playlist_id": None}
 
-    argv = video_insert_argv(tmp_path / "final.mp4", package)
+    argv = video_insert_argv(tmp_path / "video.mp4", package)
 
     assert "--publishAt" not in argv and "--thumbnail" not in argv and "--playlistId" not in argv
 
@@ -69,7 +69,7 @@ def test_upload_parses_the_video_id_and_logs_quota(tmp_path):
         )
 
     result = upload_video(
-        tmp_path / "final.mp4",
+        tmp_path / "video.mp4",
         PACKAGE,
         credentials_dir=tmp_path,
         workspace=tmp_path,
@@ -87,7 +87,7 @@ def test_upload_without_json_names_auth(tmp_path):
 
     with pytest.raises(ToolError, match="auth youtube"):
         upload_video(
-            tmp_path / "final.mp4",
+            tmp_path / "video.mp4",
             PACKAGE,
             credentials_dir=tmp_path,
             workspace=tmp_path,

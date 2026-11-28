@@ -1,4 +1,4 @@
-"""Publish: queue a finished video, batch the week, and post only what the owner approved.
+"""Publish: queue the owner's finished video, batch the week, and post only what the owner approved.
 
 Design §8.6 and principle 3. Under `auto_approve.publish: after-batch` the owner's approval of
 the week's batch approves every item it lists; under `never` each item needs its own approval.
@@ -7,8 +7,8 @@ stored with `confirmed_by: terminal` count. The approved video is pinned by its 
 """
 
 import hashlib
-import json
 import os
+import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -22,71 +22,77 @@ from published import record_publication
 from snapshot import format_instant, parse_instant
 from terminal_approval import CONFIRMED_BY
 from tiktok_publish import TikTokClient, http_request, write_package
-from tools import Runner
+from tools import Runner, default_runner, ffprobe_json
 from workspace import find_workspace
 from youtube_publish import upload_video
 
 BATCH_ORIGIN = "publish:batch"
 OPEN_STATUSES = ("pending", "approved", "published", "packaged", "inboxed")
-NO_OVERRIDE = "- none recorded"
-OVERRIDES_HEADING = "## Overrides"
+VIDEO_FILE = "video.mp4"
 LOCK_FILE = ".publishing"
 
 
-def queue_publish(channel_md: Path, idea_id: str, *, now: datetime, retry: bool = False) -> Path:
-    """Queue one finished video as a publish item. Raises ValueError naming the gate it fails.
+def queue_publish(
+    channel_md: Path,
+    idea_id: str,
+    *,
+    now: datetime,
+    retry: bool = False,
+    runner: Runner | None = None,
+) -> Path:
+    """Queue the owner's finished video as a publish item.
 
+    Raises ValueError when `videos/<idea-id>/video.mp4` is missing, is a link or has no length,
+    or `package.yaml` is not valid.
     After a failed YouTube upload, `retry` confirms the owner checked Studio for a copy.
     """
     channel_dir = channel_md.parent
     platform = load_channel_profile(channel_md)["platform"]
-    render_dir = channel_dir / "renders" / idea_id
-    qc = check_gates(channel_dir, idea_id, render_dir)
-    package = read_package(render_dir / "package.yaml", platform=platform, now=now)
+    video_dir = channel_dir / "videos" / idea_id
+    video = video_dir / VIDEO_FILE
+    if not video.is_file():
+        raise ValueError(f"{idea_id}: no {VIDEO_FILE} in {video_dir}")
+    if video.is_symlink():
+        raise ValueError(f"{video} is a link: put the video file itself there")
+    package = read_package(video_dir / "package.yaml", platform=platform, now=now)
     refuse_duplicates(channel_dir, idea_id, platform, retry=retry)
 
-    final = render_dir / "final.mp4"
     payload = {
         "idea_id": idea_id,
         "platform": platform,
-        "final": str(final),
-        "sha256": sha256(final),
+        "video": str(video),
+        "sha256": sha256(video),
+        "duration_s": video_seconds(video, runner),
         "package": package,
-        "qc": qc,
     }
     title = package.get("title") or package.get("caption") or idea_id
     return approval_queue.add_item(
         channel_dir,
         kind="publish",
         title=f"Publish {title}",
-        body=approval_body(payload, render_dir),
+        body=approval_body(payload),
         origin="publish",
         payload=payload,
     )
 
 
-def check_gates(channel_dir: Path, idea_id: str, render_dir: Path) -> str:
-    """`pass` or `override` when lint and QC let the video through. Raises ValueError otherwise."""
-    lint = channel_dir / "scripts" / idea_id / "script.check.json"
-    if not lint.is_file() or json.loads(lint.read_text(encoding="utf-8")).get("status") != "pass":
-        raise ValueError(f"{idea_id}: script lint has not passed ({lint})")
-    if not (render_dir / "final.mp4").is_file():
-        raise ValueError(f"{idea_id}: no final.mp4 in {render_dir}")
-    qc = render_dir / "qc-report.json"
-    if qc.is_file() and json.loads(qc.read_text(encoding="utf-8")).get("status") == "pass":
-        return "pass"
-    if recorded_overrides(render_dir / "qc-report.md"):
-        return "override"
-    raise ValueError(f"{idea_id}: QC has not passed and no override is recorded ({qc})")
+def video_seconds(video: Path, runner: Runner | None = None) -> float:
+    """The video's length; `analyze` reads it from the publish record to tell Shorts from long.
+
+    Raises ValueError when ffprobe finds no length in the file.
+    """
+    probed = ffprobe_json(video, runner or default_probe).get("format") or {}
+    try:
+        seconds = float(probed.get("duration"))
+    except (TypeError, ValueError):
+        seconds = 0.0
+    if seconds <= 0:
+        raise ValueError(f"{video}: ffprobe reports no length; is it a video file?")
+    return round(seconds, 2)
 
 
-def recorded_overrides(report: Path) -> str:
-    """The text under `## Overrides`, up to the next heading; empty when none is recorded."""
-    if not report.is_file() or OVERRIDES_HEADING not in report.read_text(encoding="utf-8"):
-        return ""
-    section = report.read_text(encoding="utf-8").split(OVERRIDES_HEADING, 1)[1]
-    overrides = section.split("\n## ", 1)[0].strip()
-    return "" if overrides in ("", NO_OVERRIDE) else overrides
+def default_probe(argv: list[str]) -> subprocess.CompletedProcess:
+    return default_runner(argv, None)
 
 
 def refuse_duplicates(channel_dir: Path, idea_id: str, platform: str, *, retry: bool) -> None:
@@ -113,8 +119,8 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def approval_body(payload: dict, render_dir: Path) -> str:
-    """What the owner approves: where, how public, when, disclosure, QC and the review."""
+def approval_body(payload: dict) -> str:
+    """What the owner approves: where, how public, when, disclosure and the file."""
     package = payload["package"]
     lines = [f"platform: {payload['platform']}"]
     if payload["platform"] == "youtube":
@@ -129,9 +135,8 @@ def approval_body(payload: dict, render_dir: Path) -> str:
         lines += [f"caption: {package['caption']}", f"privacy: {package['privacy_level']}"]
     lines += [
         f"AI disclosure: {'yes' if package['ai_disclosure'] else 'no'}",
-        f"QC: {payload['qc']} ({render_dir / 'qc-report.md'})",
-        f"review: {render_dir / 'review.md'}",
-        f"file: {payload['final']}",
+        f"length: {payload['duration_s']} s",
+        f"file: {payload['video']}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -143,7 +148,7 @@ def queue_batch(channel_md: Path, *, week: str) -> Path:
     if not pending:
         raise ValueError("no pending publish items to batch")
     body = "".join(
-        f"- {item['title']} — QC: {(item.get('payload') or {}).get('qc')} ({item['path']})\n"
+        f"- {item['title']} — {batch_line(item.get('payload') or {})} ({item['path']})\n"
         for item in pending
     )
     return approval_queue.add_item(
@@ -154,6 +159,13 @@ def queue_batch(channel_md: Path, *, week: str) -> Path:
         origin=BATCH_ORIGIN,
         payload={"items": [item["path"] for item in pending]},
     )
+
+
+def batch_line(payload: dict) -> str:
+    """What makes a post risky, on the one line the owner reads before approving the batch."""
+    package = payload.get("package") or {}
+    privacy = package.get("privacy") or package.get("privacy_level")
+    return f"{privacy}, AI disclosure: {'yes' if package.get('ai_disclosure') else 'no'}"
 
 
 def is_approved(item: dict, *, mode: str, batches: list[dict]) -> bool:
@@ -199,7 +211,7 @@ def run_publish(
     if item["status"] == "pending":
         approval_queue.approve_by_batch(item_path, batch_for(item, batches), now=now)
 
-    with publishing_lock(Path(payload["final"]).parent):
+    with publishing_lock(Path(payload["video"]).parent):
         try:
             status, details = post(channel_dir, profile, payload, runner=runner, http=http, now=now)
         except Exception as error:
@@ -211,15 +223,20 @@ def run_publish(
         payload["idea_id"],
         platform=payload["platform"],
         status=status,
-        details=details,
+        details={**details, "duration_s": payload["duration_s"]},
         now=now,
     )
     return {"status": status, **details}
 
 
 def check_still_valid(payload: dict, now: datetime) -> None:
-    if sha256(Path(payload["final"])) != payload["sha256"]:
-        raise ValueError(f"{payload['final']} changed since it was approved: queue it again")
+    if "video" not in payload or "duration_s" not in payload:
+        raise ValueError(
+            "this item was queued before videos/<id>/video.mp4 replaced renders/: "
+            "reject it and queue it again"
+        )
+    if sha256(Path(payload["video"])) != payload["sha256"]:
+        raise ValueError(f"{payload['video']} changed since it was approved: queue it again")
     publish_at = payload["package"].get("publish_at")
     if publish_at and parse_instant(publish_at) <= now:
         raise ValueError(
@@ -228,13 +245,13 @@ def check_still_valid(payload: dict, now: datetime) -> None:
 
 
 @contextmanager
-def publishing_lock(render_dir: Path) -> Iterator[None]:
-    """One publish at a time per render: a second run is refused, never a second upload."""
-    path = render_dir / LOCK_FILE
+def publishing_lock(video_dir: Path) -> Iterator[None]:
+    """One publish at a time per video: a second run is refused, never a second upload."""
+    path = video_dir / LOCK_FILE
     try:
         os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
     except FileExistsError:
-        raise ValueError(f"{render_dir.name} is already being published ({path})") from None
+        raise ValueError(f"{video_dir.name} is already being published ({path})") from None
     try:
         yield
     finally:
@@ -248,7 +265,7 @@ def batch_for(item: dict, batches: list[dict]) -> dict:
 def post(
     channel_dir: Path, profile: dict, payload: dict, *, runner, http, now: datetime
 ) -> tuple[str, dict]:
-    final, package = Path(payload["final"]), payload["package"]
+    final, package = Path(payload["video"]), payload["package"]
     credentials = credentials_dir(profile["credentials"], channel_dir)
     if payload["platform"] == "youtube":
         uploaded = upload_video(

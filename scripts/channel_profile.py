@@ -8,16 +8,15 @@ import yaml
 
 FRONT_MATTER_FENCE = "---"
 
-# Only the defaults the design states: §5.2 (replies stay off) and owner decision 9.
+# Only the defaults the design states: §5.2 (replies stay off) and decision 9 (transcripts).
 DEFAULTS = {
     "auto_approve": {"replies": []},
-    "providers": {"transcripts": "auto", "local_measure": False},
+    "providers": {"transcripts": "auto"},
 }
 
 CHOICES = {
     "platform": {"youtube", "tiktok"},
     "presentation": {"faceless", "on-camera", "hybrid"},
-    "voice.tts": {"chatterbox", "voxcpm", "omnivoice", "human"},
     "auto_approve.publish": {"after-batch", "never"},
     "notify": {"slack", "ntfy", "none"},
     "providers.research": {"yt-official", "scrapecreators", "apify", "tiktok-api", "manual"},
@@ -125,7 +124,6 @@ def validate_channel_profile(profile: dict, channel_dir: Path) -> list[str]:
         *check_voice(profile),
         *check_account(profile),
         *check_auto_approve(profile),
-        *check_local_measure(profile),
         *check_publish_settings(profile),
         *check_credentials(profile, channel_dir, workspace),
     ]
@@ -192,15 +190,9 @@ def is_list_of(value, is_valid) -> bool:
 
 
 def check_voice(profile: dict) -> list[str]:
-    problems = []
     if not isinstance(lookup(profile, "voice.persona"), str):
-        problems.append("voice.persona must be text")
-
-    wps = lookup(profile, "voice.wps_measured")
-    is_positive_number = isinstance(wps, int | float) and not isinstance(wps, bool) and wps > 0
-    if wps is not None and not is_positive_number:
-        problems.append(f"voice.wps_measured must be empty or a positive number, got {wps!r}")
-    return problems
+        return ["voice.persona must be text"]
+    return []
 
 
 def check_account(profile: dict) -> list[str]:
@@ -233,13 +225,6 @@ def check_publish_settings(profile: dict) -> list[str]:
     if testing is not None and not isinstance(testing, bool):
         problems.append(f"youtube.oauth_testing must be true or false, got {testing!r}")
     return problems
-
-
-def check_local_measure(profile: dict) -> list[str]:
-    local_measure = lookup(profile, "providers.local_measure")
-    if not isinstance(local_measure, bool):
-        return [f"providers.local_measure must be true or false, got {local_measure!r}"]
-    return []
 
 
 def credentials_dir(credentials: str, channel_dir: Path) -> Path:
