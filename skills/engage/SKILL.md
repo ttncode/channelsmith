@@ -45,13 +45,13 @@ Write the drafts to `comments/drafts-<date>.json` as `[{"comment_id", "text"}]` 
 
 `channel-manager engage queue --file comments/drafts-<date>.json --comments comments/<date>.json` queues the batch; comments already in a batch are skipped. FAQ auto-approve applies only when all of these hold, and the code checks them again when posting: `auto_approve.replies: [faq]` in `channel.md`, the owner's consent (`channel-manager consent faq-replies`, typed by the owner in their terminal; `consent revoke` withdraws it), the comment is a question whose `faq` key has an answer the owner approved, the reply is that answer word for word, fewer than 5 were auto-approved today, and the channel is not braked. Everything else waits for `/channel approve`, where the owner sees each reply exactly as it will post. Queued replies cannot be edited: to change one, the owner rejects the batch and you queue a new draft.
 
-Held comments: write `[{"comment_id", "text", "status": "published"|"rejected"}]` and `channel-manager engage moderation --file …`; once approved, `channel-manager engage moderate <item>`.
+Held comments: write `[{"comment_id", "text", "status": "published"|"rejected"}]` and `channel-manager engage moderation --file …`; once approved, `channel-manager engage moderate`.
 
 New FAQ answers: `channel-manager engage faq --question … --answer … --key <faq key>` queues one for the owner; only answers they approve can be reused verbatim.
 
 ## 6. Post
 
-After approval: `channel-manager engage post <item>` posts the YouTube replies 20 s apart (50 units each; run it with a 10-minute timeout or in the background), or writes the TikTok paste sheet `comments/tiktok-replies-<date>.md` for the owner (D2). Each reply is recorded as it posts, so a stopped run resumes without a second reply; a failure keeps what was posted, what remains and the error. A braked channel posts nothing.
+After approval: `channel-manager engage post` posts every approved batch of the channel's queue, the YouTube replies 20 s apart (50 units each, and 20 s between batches too; run it in the background, never under a timeout that kills it: a killed run leaves `<item>.posting` beside the batch, and the owner deletes that file once they checked in YouTube Studio which replies went out), or writes the TikTok paste sheet `comments/tiktok-replies-<date>.md` for the owner (D2). Each reply is recorded as it posts, so a stopped run resumes without a second reply; a failure keeps what was posted, what remains and the error. A braked channel posts nothing, and a batch whose file changed after its approval is refused: queue it again. It prints `results` and `errors`; show each error to the owner verbatim. A quota or sign-in error stops the run and leaves the later batches approved for the next run.
 
 ## 7. For the owner
 

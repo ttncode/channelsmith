@@ -29,7 +29,7 @@ uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/s
 
 | Job | Do |
 |---|---|
-| `daily` (08:00) | `channel-manager doctor`; `channel-manager engage post <item>` for every approved `reply` item and `engage moderate <item>` for every approved `moderation` item (`channel-manager queue list --all` and the queue's `status`); `channel-manager publish run --all`; then the `engage` skill (fetch, triage, select, draft, queue); a light `research-trends` pass. |
+| `daily` (08:00) | `channel-manager doctor`; `channel-manager engage post` and `channel-manager engage moderate` (each runs every approved item of its kind in the channel's queue); `channel-manager publish run --all`; `channel-manager manage apply`; then the `engage` skill (fetch, triage, select, draft, queue); a light `research-trends` pass. |
 | `snapshots` (every 12 h) | `channel-manager snapshot youtube` for competitors and `--own`. |
 | `early` (every 15 min, only when `channel-manager engage due --exit-code --claim` finds a video at +45 min or +4 h, which also marks the pass started) | The `engage` skill, answering that video's comments first; post auto-approved batches with `engage post`. |
 | `weekly` (Sunday) | Snapshots, the trends brief, the `analyze` skill (pull, drop-offs, review), next week's plan (`ideate-plan`), then for each `ready` idea that has a valid `package.yaml`: `channel-manager publish queue <idea-id>`, and `channel-manager publish batch` when anything is pending. A scheduled run never writes a `package.yaml`: the owner must say what the video shows and whether it needs the AI disclosure, so a `ready` idea without one goes in the digest. The batch waits in the queue for the owner. |

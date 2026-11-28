@@ -1158,8 +1158,8 @@ def test_engage_fetch_select_queue_post(workspace, capsys, monkeypatch):
     )
     monkeypatch.setattr("engage.SPACING_SECONDS", 0)
 
-    assert run(capsys, "engage", "post", item, *start) == 0
-    assert output(capsys)["posted"] == [{"comment_id": "c1", "reply_id": "r1"}]
+    assert run(capsys, "engage", "post", *start) == 0
+    assert output(capsys)["results"][0]["posted"] == [{"comment_id": "c1", "reply_id": "r1"}]
     assert fake.posted == [("c1", "Some bristlecone pines pass 4,800 years.")]
 
 
@@ -1396,3 +1396,33 @@ def test_queue_add_cannot_make_a_manage_item(workspace, capsys, tmp_path):
 
     with pytest.raises(SystemExit):
         main(["queue", "add", "--kind", "manage", "--title", "t", "--body-file", str(body)])
+
+
+def test_engage_moderate_runs_every_approved_moderation_item(workspace, capsys, monkeypatch):
+    from approval_queue import decide
+    from engage import queue_moderation
+
+    class Moderating(FakeComments):
+        def __init__(self):
+            super().__init__()
+            self.moderated = []
+
+        def moderate(self, comment_ids, status):
+            self.moderated.append((tuple(comment_ids), status))
+
+    channel = channel_dir(workspace)
+    fake = Moderating()
+    monkeypatch.setattr(channel_manager, "comments_client", lambda channel_md: fake)
+    item = queue_moderation(
+        channel / "channel.md",
+        [{"comment_id": "h1", "text": "buy now", "status": "rejected"}],
+        now=datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    decide(
+        item, "approve", answer="y", confirmed_by="terminal", now=datetime(2026, 11, 25, tzinfo=UTC)
+    )
+
+    assert run(capsys, "engage", "moderate", "--start", str(channel)) == 0
+
+    assert output(capsys)["results"][0]["item"] == str(item)
+    assert fake.moderated == [(("h1",), "rejected")]

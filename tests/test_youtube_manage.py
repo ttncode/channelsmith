@@ -325,7 +325,7 @@ def test_action_swapped_for_another_valid_one_after_approval_is_not_run(tmp_path
     item_path.write_text(text.replace(VIDEO_ID, "abcdefghijk"), encoding="utf-8")
     yutu = Yutu()
 
-    with pytest.raises(ValueError, match="changed after the owner approved"):
+    with pytest.raises(ValueError, match="changed after"):
         apply_action(channel_md, item_path, runner=yutu, now=NOW)
 
     assert yutu.calls == []
@@ -399,7 +399,7 @@ def test_apply_approved_runs_each_approved_item_and_reports_failures(tmp_path, h
 
     assert [done["item"] for done in result["results"]] == [str(liked)]
     assert [failed["item"] for failed in result["errors"]] == [str(tampered)]
-    assert "changed after the owner approved" in result["errors"][0]["error"]
+    assert "changed after" in result["errors"][0]["error"]
     assert read_item(pending)["status"] == "pending"
     assert yutu.calls == [manage_argv(VIDEO_LIKE)]
 
@@ -463,7 +463,7 @@ def test_payload_changed_to_a_refused_value_is_not_run(tmp_path, home):
     item_path.write_text(text.replace("rating: like", "rating: dislike"), encoding="utf-8")
     yutu = Yutu()
 
-    with pytest.raises(ValueError, match="changed after the owner approved"):
+    with pytest.raises(ValueError, match="changed after"):
         apply_action(channel_md, item_path, runner=yutu, now=NOW)
 
     assert yutu.calls == []
@@ -474,3 +474,15 @@ def test_tiktok_channel_is_refused(tmp_path, home):
 
     with pytest.raises(ValueError, match="YouTube"):
         queue_action(channel_md, VIDEO_LIKE)
+
+
+def test_apply_approved_stops_on_a_quota_error_so_the_brake_can_fire(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    first = approved(channel_md, VIDEO_LIKE)
+    second = approved(channel_md, {**VIDEO_LIKE, "video_id": "abcdefghijk"})
+    record_usage(tmp_path / "channels", bucket="data", units=9960, now=NOW)
+
+    with pytest.raises(ProviderError, match="quota"):
+        apply_approved(channel_md, runner=Yutu(), now=NOW)
+
+    assert {read_item(first)["status"], read_item(second)["status"]} == {"approved"}

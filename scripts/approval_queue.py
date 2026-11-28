@@ -164,6 +164,28 @@ def decide(
     return item
 
 
+def own_item(channel_dir: Path, item_path: Path) -> None:
+    """Raise ValueError unless `item_path` sits in this channel's `queue/`.
+
+    Every command that acts on an approved item calls it first: a file written anywhere else
+    could carry `status: approved` without the owner ever having seen it.
+    """
+    if item_path.resolve().parent != (channel_dir / "queue").resolve():
+        raise ValueError(f"{item_path} is not in this channel's queue")
+
+
+def approved_payload(item: dict, item_path: Path) -> object:
+    """The payload of a decided item, when it is still the one decided on.
+
+    Raises ValueError when it changed since, has none, or was decided before decisions stored a
+    hash.
+    """
+    payload = item.get("payload")
+    if payload is None or item.get("payload_sha256") != payload_digest(payload):
+        raise ValueError(f"{item_path} changed after it was approved: queue it again")
+    return payload
+
+
 def payload_digest(payload: object) -> str | None:
     """A hash of the payload the owner decided on, so a later change to the file is seen."""
     if payload is None:

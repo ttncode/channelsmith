@@ -64,6 +64,8 @@ def test_bash_bypasses_are_denied(workspace, command):
         "uv run python scripts/channel_manager.py queue list --all",
         "uv run python scripts/channel_manager.py publish run --all",
         "uv run python scripts/channel_manager.py manage apply",
+        "uv run python scripts/channel_manager.py engage post",
+        "uv run python scripts/channel_manager.py engage moderate",
         "uv run python scripts/channel_manager.py manage queue --file /tmp/action.yaml",
         "yutu video list --channelId UC1",
         "kubectl apply -f ops/queue/workers.yaml",

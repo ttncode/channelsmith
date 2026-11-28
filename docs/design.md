@@ -549,7 +549,7 @@ The owner changes the channel itself through the same queue as everything public
 - yutu reads the current values before an update, so a field left out is kept (read in yutu v0.11.1's `pkg/`, 2026-11-28).
 - Each action costs 50 quota units (100 for a video update that also adds the video to a playlist) and is refused when fewer are left. A braked channel applies nothing.
 - The approval is the "prior specific and express consent" YouTube's API policy asks for before an automated like or edit. A like is never auto-approved, and one item likes one video.
-- Code checks every field before the item is queued and again before it runs, because the item is a file. `manage apply` reads only the channel's own queue, and refuses an item whose payload no longer matches the hash stored when the owner decided (`payload_sha256`, which every decided item now carries).
+- Code checks every field before the item is queued and again before it runs, because the item is a file. `manage apply`, `engage post` and `engage moderate` read only the channel's own queue, and refuse an item whose payload no longer matches the hash stored when it was decided (`payload_sha256`, stored by every decision made in the owner's terminal or by the FAQ rule; a publish item approved through its weekly batch carries none yet).
 - No API exists for creator hearts, pinning a comment or community posts (the `posts` resource is open to launch partners only until 2027); the owner does those in Studio.
 
 ## 9. Build phases
