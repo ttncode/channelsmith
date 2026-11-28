@@ -5,6 +5,8 @@ Named `approval_queue` because `queue` is a standard-library module.
 
 import hashlib
 import json
+import os
+import pwd
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -164,6 +166,80 @@ def decide(
     return item
 
 
+# Written only by the owner's terminal program; the owner denies it to the agent's sandbox (§5.4).
+DECISIONS_UNDER_HOME = Path(".config") / "channel-manager" / "decisions"
+PRIVATE_DIR = 0o700
+PRIVATE_FILE = 0o600
+APPROVED_AGAIN_HINT = (
+    "if it was approved before decision records existed, or changed since, delete it from "
+    "queue/ in your own terminal and queue it again"
+)
+
+
+def owner_home() -> Path:
+    """The account's home from the password database: `$HOME` is set by whoever runs us."""
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def decisions_root() -> Path:
+    return owner_home() / DECISIONS_UNDER_HOME
+
+
+def decisions_dir(channel_id: str) -> Path:
+    return decisions_root() / channel_id
+
+
+def decision_record_path(item_path: Path) -> Path:
+    """`<decisions>/<channel-id>/<item stem>.json`; the channel directory is named by its id."""
+    return decisions_dir(item_path.parent.parent.name) / f"{item_path.stem}.json"
+
+
+def record_owner_decision(item_path: Path, decided: dict) -> Path:
+    """Write the owner's decision on an item where the agent cannot write (design §5.4)."""
+    path = decision_record_path(item_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for folder in (decisions_root(), path.parent):
+        folder.chmod(PRIVATE_DIR)
+    record = {
+        "item": item_path.name,
+        "created_at": decided.get("created_at"),
+        "status": decided["status"],
+        "choice": decided.get("choice"),
+        "item_sha256": shown_digest(decided),
+        "payload_sha256": payload_digest(decided.get("payload")),
+        "decided_at": decided.get("decided_at"),
+    }
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
+    descriptor = os.open(path, flags, PRIVATE_FILE)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+        json.dump(record, file, indent=1)
+    path.chmod(PRIVATE_FILE)
+    return path
+
+
+def owner_decision(item_path: Path, item: dict) -> dict | None:
+    """The owner's approve record for this very item as it is now; None when there is none."""
+    try:
+        record = json.loads(decision_record_path(item_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    matches = isinstance(record, dict) and (
+        record.get("item") == item_path.name
+        and record.get("status") == "approved"
+        and record.get("created_at") == item.get("created_at")
+        and record.get("item_sha256") == shown_digest(item)
+    )
+    return record if matches else None
+
+
+def require_owner_approval(item_path: Path, item: dict) -> None:
+    if owner_decision(item_path, item) is None:
+        raise ValueError(
+            f"{item_path} is not approved: no decision from the owner's terminal "
+            f"(`channel-manager approve`) matches it; {APPROVED_AGAIN_HINT}"
+        )
+
+
 def own_item(channel_dir: Path, item_path: Path) -> None:
     """Raise ValueError unless `item_path` sits in this channel's `queue/`.
 
@@ -184,6 +260,14 @@ def approved_payload(item: dict, item_path: Path) -> object:
     if payload is None or item.get("payload_sha256") != payload_digest(payload):
         raise ValueError(f"{item_path} changed after it was approved: queue it again")
     return payload
+
+
+def shown_digest(item: dict) -> str:
+    """A hash of everything the owner's card is built from: kind, words, options and payload."""
+    shown = {name: item.get(name) for name in ("kind", "title", "body", "options", "origin")}
+    shown["payload"] = item.get("payload")
+    canonical = json.dumps(shown, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def payload_digest(payload: object) -> str | None:
@@ -212,9 +296,11 @@ def set_outcome(item_path: Path, outcome: str, *, details: dict, now: datetime) 
 def approve_by_batch(item_path: Path, batch: dict, *, now: datetime) -> dict:
     """Mark a pending item approved because the owner approved the batch that lists it."""
     item = read_pending_item(item_path)
-    if batch.get("status") != "approved" or str(item_path) not in (batch.get("payload") or {}).get(
-        "items", []
-    ):
+    listed = (batch.get("payload") or {}).get("items", [])
+    in_batch = any(
+        isinstance(entry, dict) and entry.get("path") == str(item_path) for entry in listed
+    )
+    if batch.get("status") != "approved" or not in_batch:
         raise ValueError(f"{item_path} is not in an approved batch")
     item.update(
         status="approved",

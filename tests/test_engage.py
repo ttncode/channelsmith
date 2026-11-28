@@ -17,6 +17,7 @@ from engage import (
     queue_replies,
     record_consent,
 )
+from terminal_approval import owner_decides
 from workspace import add_brand, add_channel, init_workspace
 
 from providers import ProviderError
@@ -62,7 +63,7 @@ class Owner(io.StringIO):
 
 
 def approve(path):
-    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(path, "approve", answer="y", now=NOW)
 
 
 def draft(comment_id, text, category="question", **extra):
@@ -791,3 +792,42 @@ def test_braked_channel_posts_no_batch_through_post_approved(tmp_path, home):
 
     assert client.posted == []
     assert "brake" in result["errors"][0]["error"]
+
+
+def test_reply_batch_that_only_says_terminal_posts_nothing(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    comments = fetched(channel_md, ("c1", "question", None))
+    path = queue_replies(channel_md, [draft("c1", "Pines live long.")], comments=comments, now=NOW)[
+        "pending"
+    ]
+    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="not approved"):
+        post_replies(channel_md, path, client=client, now=NOW, sleep=lambda s: None)
+
+    assert client.posted == []
+
+
+def test_moderation_that_only_says_terminal_moderates_nothing(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    path = queue_moderation(
+        channel_md, [{"comment_id": "h1", "text": "x", "status": "published"}], now=NOW
+    )
+    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    client = FakeComments()
+
+    with pytest.raises(ValueError, match="not approved"):
+        apply_moderation(channel_md, path, client=client, now=NOW)
+
+    assert client.moderated == []
+
+
+def test_faq_answer_without_an_owner_record_is_no_answer(tmp_path, home):
+    from engage import faq_answers
+
+    channel_md = make_channel(tmp_path)
+    path = queue_faq(channel_md, question="How old are pines?", answer=ANSWER, now=NOW)
+    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+
+    assert faq_answers(channel_md.parent) == []

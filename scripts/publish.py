@@ -2,8 +2,9 @@
 
 Design §8.6 and principle 3. Under `auto_approve.publish: after-batch` the owner's approval of
 the week's batch approves every item it lists; under `never` each item needs its own approval.
-Approval is typed by the owner in their own terminal (`channel-manager approve`); only decisions
-stored with `confirmed_by: terminal` count. The approved video is pinned by its SHA-256.
+Approval is typed by the owner in their own terminal (`channel-manager approve`); only an item
+with the decision record that terminal wrote counts (design §5.4). The approved video is pinned
+by its SHA-256.
 """
 
 import hashlib
@@ -20,7 +21,6 @@ from channel_profile import credentials_dir, load_channel_profile
 from package import read_package
 from published import record_publication
 from snapshot import format_instant, parse_instant
-from terminal_approval import CONFIRMED_BY
 from tiktok_publish import TikTokClient, http_request, write_package
 from tools import Runner, default_runner, ffprobe_json
 from workspace import find_workspace
@@ -157,7 +157,15 @@ def queue_batch(channel_md: Path, *, week: str) -> Path:
         title=f"Approve batch {week}",
         body=body,
         origin=BATCH_ORIGIN,
-        payload={"items": [item["path"] for item in pending]},
+        payload={
+            "items": [
+                {
+                    "path": item["path"],
+                    "payload_sha256": approval_queue.payload_digest(item["payload"]),
+                }
+                for item in pending
+            ]
+        },
     )
 
 
@@ -169,20 +177,32 @@ def batch_line(payload: dict) -> str:
 
 
 def is_approved(item: dict, *, mode: str, batches: list[dict]) -> bool:
-    """Approved by the owner in their terminal, on its own or (after-batch) through its batch."""
+    """Approved in the owner's terminal, on its own or (after-batch) through its batch.
+
+    Only a decision record the terminal program wrote counts (design §5.4); a batch's record
+    covers each item's payload as it was when the owner approved the batch.
+    """
     if item.get("status") == "approved":
-        return item.get("confirmed_by") == CONFIRMED_BY
+        if approval_queue.owner_decision(Path(item["path"]), item):
+            return True
+        return mode == "after-batch" and any(
+            owner_approved_batch(batch, item)
+            for batch in batches
+            if batch.get("path") == item.get("approved_by")
+        )
     if mode != "after-batch" or item.get("status") != "pending":
         return False
     return any(owner_approved_batch(batch, item) for batch in batches)
 
 
 def owner_approved_batch(batch: dict, item: dict) -> bool:
-    return (
-        batch.get("status") == "approved"
-        and batch.get("confirmed_by") == CONFIRMED_BY
-        and item.get("path") in (batch.get("payload") or {}).get("items", [])
-    )
+    listed = {
+        "path": item.get("path"),
+        "payload_sha256": approval_queue.payload_digest(item.get("payload")),
+    }
+    return approval_queue.owner_decision(Path(batch["path"]), batch) is not None and listed in (
+        batch.get("payload") or {}
+    ).get("items", [])
 
 
 def run_publish(
@@ -196,6 +216,7 @@ def run_publish(
     channel_dir = channel_md.parent
     profile = load_channel_profile(channel_md)
     ensure_not_braked(find_workspace(channel_md), profile["id"])
+    approval_queue.own_item(channel_dir, item_path)
     item = {**approval_queue.read_item(item_path), "path": str(item_path)}
     if item.get("status") in approval_queue.OUTCOMES:
         raise ValueError(f"{item_path} is already {item['status']}")
@@ -205,7 +226,12 @@ def run_publish(
         if b.get("origin") == BATCH_ORIGIN
     ]
     if not is_approved(item, mode=profile["auto_approve"]["publish"], batches=batches):
-        raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
+        hint = (
+            approval_queue.APPROVED_AGAIN_HINT
+            if item.get("status") == "approved"
+            else "the owner runs `channel-manager approve`"
+        )
+        raise ValueError(f"{item_path} is not approved: {hint}")
     payload = item["payload"]
     check_still_valid(payload, now)
     if item["status"] == "pending":

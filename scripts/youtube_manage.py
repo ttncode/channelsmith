@@ -1,7 +1,7 @@
 """Channel management on YouTube through yutu: one approved queue item per action (design §8.9).
 
 The owner approves each action in their own terminal (`channel-manager approve`); `apply_action`
-runs yutu only for an item stored with `confirmed_by: terminal`. That approval is the "specific
+runs yutu only for an item with the decision record that terminal wrote (design §5.4). That approval is the "specific
 and express consent" YouTube's API policy asks for before an automated like or edit.
 """
 
@@ -303,6 +303,7 @@ def approved_action(item_path: Path) -> dict:
     if item.get("status") != "approved" or item.get("confirmed_by") != CONFIRMED_BY:
         raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
     payload = approval_queue.approved_payload(item, item_path)
+    approval_queue.require_owner_approval(item_path, item)
     return validate_action(payload.get("action") if isinstance(payload, dict) else None)
 
 

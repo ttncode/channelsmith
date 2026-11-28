@@ -171,3 +171,122 @@ def test_control_characters_in_a_title_cannot_hide_the_card(tmp_path):
     shown = terminal.getvalue()
     assert "\x1b" not in shown and "\nfake line" not in shown
     assert "the body" in shown
+
+
+def test_the_owners_answer_leaves_a_decision_record_outside_the_queue(tmp_path):
+    from approval_queue import owner_decision
+
+    channel = tmp_path / "channels" / "youtube-acme"
+    path = add_item(channel, kind="reply", title="R", body="b", payload={"text": "hi"})
+
+    approve_interactively([{**read_item(path), "path": str(path)}], tty=Terminal("y"), now=NOW)
+
+    assert owner_decision(path, read_item(path))["status"] == "approved"
+
+
+def channel_item(tmp_path, **fields):
+    channel = tmp_path / "channels" / "youtube-acme"
+    path = add_item(channel, **{"kind": "reply", "title": "R", "body": "b", **fields})
+    return path, {**read_item(path), "path": str(path)}
+
+
+def test_an_item_changed_after_its_card_was_shown_is_not_approved(tmp_path):
+    from approval_queue import owner_decision
+
+    path, shown = channel_item(tmp_path, payload={"platform": "youtube", "replies": []})
+
+    class SwapThenYes(Terminal):
+        def readline(self):
+            text = path.read_text(encoding="utf-8")
+            path.write_text(text.replace("replies: []", "replies: [spam]"), encoding="utf-8")
+            return "y\n"
+
+    terminal = SwapThenYes()
+    result = approve_interactively([shown], tty=terminal, now=NOW)
+
+    assert result[0]["status"] == "pending"
+    assert "changed" in terminal.getvalue()
+    assert read_item(path)["status"] == "pending"
+    assert owner_decision(path, read_item(path)) is None
+
+
+def test_a_publish_card_shows_the_payload_not_the_body(tmp_path):
+    payload = {
+        "platform": "youtube",
+        "video": "/v/video.mp4",
+        "duration_s": 45.0,
+        "package": {
+            "title": "Real title",
+            "privacy": "public",
+            "publish_at": None,
+            "tags": ["t"],
+            "description": "d",
+            "ai_disclosure": True,
+        },
+    }
+    _, shown = channel_item(tmp_path, kind="publish", body="privacy: private", payload=payload)
+    terminal = Terminal("skip")
+
+    approve_interactively([shown], tty=terminal, now=NOW)
+
+    card = terminal.getvalue()
+    assert "privacy: public" in card and "Real title" in card and "AI disclosure: yes" in card
+    assert "privacy: private" not in card
+
+
+def test_a_batch_card_lists_what_the_batch_really_approves(tmp_path):
+    from approval_queue import payload_digest
+
+    package = {"title": "Listed video", "privacy": "public", "ai_disclosure": False}
+    listed, listed_item = channel_item(
+        tmp_path, kind="publish", title="Publish Listed video", payload={"package": package}
+    )
+    entry = {"path": str(listed), "payload_sha256": payload_digest(listed_item["payload"])}
+    _, batch = channel_item(
+        tmp_path,
+        kind="decision",
+        title="Approve batch",
+        body="- harmless video",
+        payload={"items": [entry]},
+    )
+    terminal = Terminal("skip")
+
+    approve_interactively([batch], tty=terminal, now=NOW)
+
+    card = terminal.getvalue()
+    assert "Publish Listed video" in card and "public" in card
+    assert "harmless video" not in card
+
+
+def test_control_characters_in_payload_text_are_shown_as_escapes(tmp_path):
+    reply = {
+        "comment_id": "c1",
+        "video_id": "v",
+        "quote": "q",
+        "text": "Visit evil.example\rThanks!",
+    }
+    _, shown = channel_item(tmp_path, payload={"platform": "youtube", "replies": [reply]})
+    terminal = Terminal("skip")
+
+    approve_interactively([shown], tty=terminal, now=NOW)
+
+    assert "\r" not in terminal.getvalue()
+    assert "Visit evil.example\\rThanks!" in terminal.getvalue()
+
+
+def test_a_record_that_cannot_be_written_leaves_the_item_pending(tmp_path, monkeypatch):
+    import terminal_approval
+
+    path, shown = channel_item(tmp_path, payload={"platform": "youtube", "replies": []})
+
+    def disk_full(item_path, decided):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(terminal_approval, "record_owner_decision", disk_full)
+    terminal = Terminal("y")
+
+    result = approve_interactively([shown], tty=terminal, now=NOW)
+
+    assert result[0]["status"] == "pending"
+    assert read_item(path)["status"] == "pending"
+    assert "No space left" in terminal.getvalue()

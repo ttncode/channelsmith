@@ -6,6 +6,7 @@ import pytest
 from approval_queue import add_item, decide, read_item
 from brake import set_brake
 from quota import record_usage, usage
+from terminal_approval import owner_decides
 from tools import ToolError
 from workspace import add_brand, add_channel, init_workspace
 from youtube_manage import (
@@ -65,7 +66,7 @@ def make_channel(tmp_path, platform="youtube"):
 
 def approved(channel_md, action):
     item_path = queue_action(channel_md, action)
-    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(item_path, "approve", answer="y", now=NOW)
     return item_path
 
 
@@ -309,7 +310,7 @@ def test_item_of_another_kind_carrying_an_action_is_not_run(tmp_path, home):
         body="harmless",
         payload={"action": VIDEO_LIKE},
     )
-    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    owner_decides(item_path, "approve", answer="y", now=NOW)
     yutu = Yutu()
 
     with pytest.raises(ValueError, match="not a manage item"):
@@ -486,3 +487,15 @@ def test_apply_approved_stops_on_a_quota_error_so_the_brake_can_fire(tmp_path, h
         apply_approved(channel_md, runner=Yutu(), now=NOW)
 
     assert {read_item(first)["status"], read_item(second)["status"]} == {"approved"}
+
+
+def test_manage_item_that_only_says_terminal_is_not_run(tmp_path, home):
+    channel_md = make_channel(tmp_path)
+    item_path = queue_action(channel_md, VIDEO_LIKE)
+    decide(item_path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    yutu = Yutu()
+
+    with pytest.raises(ValueError, match="not approved"):
+        apply_action(channel_md, item_path, runner=yutu, now=NOW)
+
+    assert yutu.calls == []

@@ -1,4 +1,7 @@
+import os
+import stat
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 import yaml
@@ -6,11 +9,15 @@ from approval_queue import (
     add_item,
     approved_payload,
     decide,
+    decisions_dir,
     edit_item,
     list_pending,
     own_item,
+    owner_decision,
     payload_digest,
     read_item,
+    record_owner_decision,
+    require_owner_approval,
 )
 
 NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
@@ -216,3 +223,120 @@ def test_approved_payload_is_the_one_decided_on(tmp_path):
     assert approved_payload(item, path) == {"idea_id": "x"}
     with pytest.raises(ValueError, match="changed after"):
         approved_payload({**item, "payload": {"idea_id": "y"}}, path)
+
+
+def queued(tmp_path, payload=None):
+    channel = tmp_path / "channels" / "youtube-acme"
+    return add_item(channel, kind="reply", title="R", body="b", payload=payload or {"text": "hi"})
+
+
+def test_owner_decision_record_binds_item_time_and_payload(tmp_path):
+    path = queued(tmp_path)
+    decided = decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+
+    record = record_owner_decision(path, decided)
+
+    assert record == decisions_dir("youtube-acme") / f"{path.stem}.json"
+    assert stat.S_IMODE(record.stat().st_mode) == 0o600
+    assert stat.S_IMODE(record.parent.stat().st_mode) == 0o700
+    assert owner_decision(path, read_item(path))["status"] == "approved"
+    require_owner_approval(path, read_item(path))
+
+
+def test_item_without_a_record_is_not_owner_approved(tmp_path):
+    path = queued(tmp_path)
+    decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+
+    with pytest.raises(ValueError, match="no decision from the owner's terminal"):
+        require_owner_approval(path, read_item(path))
+
+
+def test_a_record_counts_only_for_its_own_unchanged_item(tmp_path):
+    first = queued(tmp_path)
+    record_owner_decision(
+        first, decide(first, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    )
+    item = read_item(first)
+
+    with pytest.raises(ValueError, match="no decision"):
+        require_owner_approval(first, {**item, "payload": {"text": "spam"}})
+    with pytest.raises(ValueError, match="no decision"):
+        require_owner_approval(first, {**item, "created_at": "2026-12-01T00:00:00Z"})
+    second = queued(tmp_path)
+    decide(second, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    with pytest.raises(ValueError, match="no decision"):
+        require_owner_approval(second, read_item(second))
+
+
+def test_a_rejection_record_approves_nothing(tmp_path):
+    path = queued(tmp_path)
+    record_owner_decision(
+        path, decide(path, "reject", answer="n", confirmed_by="terminal", now=NOW)
+    )
+
+    with pytest.raises(ValueError, match="no decision"):
+        require_owner_approval(path, read_item(path))
+
+
+def test_records_follow_the_accounts_home_not_the_home_variable(tmp_path, monkeypatch):
+    import approval_queue
+
+    real = approval_queue.owner_home()
+    monkeypatch.setenv("HOME", str(tmp_path / "planted"))
+
+    assert (
+        decisions_dir("youtube-acme")
+        == real / ".config" / "channel-manager" / "decisions" / "youtube-acme"
+    )
+
+
+def test_owner_home_reads_the_account_database(monkeypatch):
+    import pwd
+
+    import approval_queue
+
+    monkeypatch.undo()
+    monkeypatch.setenv("HOME", "/nowhere")
+
+    assert approval_queue.owner_home() == Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def test_a_record_binds_the_kind_and_text_the_owner_saw(tmp_path):
+    channel = tmp_path / "channels" / "youtube-acme"
+    path = add_item(
+        channel, kind="decision", title="Pick", body="Which niche?", payload={"replies": ["x"]}
+    )
+    record_owner_decision(
+        path, decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    )
+    item = read_item(path)
+
+    require_owner_approval(path, item)
+    with pytest.raises(ValueError, match="no decision"):
+        require_owner_approval(path, {**item, "kind": "reply"})
+    with pytest.raises(ValueError, match="no decision"):
+        require_owner_approval(path, {**item, "body": "Something else"})
+
+
+def test_record_never_follows_a_planted_symlink(tmp_path):
+    path = queued(tmp_path)
+    decided = decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    target = tmp_path / "bashrc"
+    target.write_text("keep me", encoding="utf-8")
+    record = decisions_dir("youtube-acme") / f"{path.stem}.json"
+    record.parent.mkdir(parents=True)
+    record.symlink_to(target)
+
+    with pytest.raises(OSError):
+        record_owner_decision(path, decided)
+
+    assert target.read_text(encoding="utf-8") == "keep me"
+
+
+def test_decisions_root_is_private_too(tmp_path):
+    path = queued(tmp_path)
+    record_owner_decision(
+        path, decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    )
+
+    assert stat.S_IMODE(decisions_dir("youtube-acme").parent.stat().st_mode) == 0o700

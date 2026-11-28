@@ -40,6 +40,7 @@ TOKEN_FILE = re.compile(
     r"(youtube\.token|tiktok-token|tiktok-app|client_secret|consent)[^/\s'\"]*\.json"
 )
 BRAKE_FILE = re.compile(r"\.channel-manager/brake(/|\b)")
+DECISION_RECORD = re.compile(r"\.config/channel-manager/decisions(/|\b)")
 MCP_YUTU_WRITE = re.compile(
     r"^mcp__.*yutu.*__.*(insert|update|delete|set|mark|rate)", re.IGNORECASE
 )
@@ -73,6 +74,10 @@ def file_decision(path: str, cwd: str = "") -> dict | None:
         return deny(
             "OAuth tokens and consent are only written by `channel-manager auth …` and `consent …`"
         )
+    if any(DECISION_RECORD.search(spelling) for spelling in seen):
+        return deny(
+            "decision records are written only by `channel-manager approve` in the owner's terminal"
+        )
     if any(BRAKE_FILE.search(spelling) for spelling in seen):
         return deny("the safety brake is cleared by the owner with `channel-manager brake clear`")
     return None
@@ -102,6 +107,10 @@ def bash_decision(command: str, cwd: str) -> dict | None:
     if TOKEN_FILE.search(command):
         return deny(
             "OAuth tokens and consent stay unread; `channel-manager doctor` reports their state"
+        )
+    if DECISION_RECORD.search(command):
+        return deny(
+            "decision records are written only by `channel-manager approve` in the owner's terminal"
         )
     if BRAKE_FILE.search(command) or (
         CHANNEL_MANAGER_STATE.search(command) and REMOVE.search(command)

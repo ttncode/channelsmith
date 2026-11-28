@@ -262,14 +262,32 @@ These are the only places the plugin stops for the owner. Each one exists becaus
 
 ### 5.4 The approval boundary
 
-Every command that posts (`publish run`, `engage post`, `engage moderate`, `manage apply`) acts only on items in the channel's own `queue/`, and only on a payload whose hash matches its decision. What stands between an agent steered by hostile platform text and a forged "approved" item:
+The agent's CLI writes the queue: it queues pending items, records outcomes and takes posting locks there. So the queue cannot hold the proof that the owner said yes. That proof is a **decision record**, which only the owner's terminal program writes: `channel-manager approve` writes `<home>/.config/channel-manager/decisions/<channel-id>/<item stem>.json` (directories `0700`, file `0600`, never through a symlink), with the item's name, its `created_at`, the verdict and a hash of everything its card was built from (kind, title, body, options, origin, payload). The home comes from the account database, not `$HOME`, which the agent sets for the commands it runs. The record is written before the queue changes, and only when the item is still exactly what its card showed; the card shows the payload itself, a batch's card each item it covers, with control characters as escapes.
 
-- **The hook** (`hooks/approval_guard.py`) denies Write, Edit, MultiEdit and NotebookEdit into a queue, a token or the brake after resolving the path (symlinks, `.`, `//`, relative to the call's directory; `queue` matched in any case). For Bash it matches text, so quoting, globs, variables, archives and interpreters get past it. It is defence in depth, not the boundary.
-- **The payload hash** (`payload_sha256`) shows that an item did not change after its decision. It has no secret, so it does not show who decided.
+- Every posting command (`publish run`, `engage post`, `engage moderate`, `manage apply`) needs an approve record matching the item as it is now. An item that only says `status: approved`, an item changed after its decision (its kind included), and a record copied to another item are refused. Under `auto_approve.publish: never` a batch approves nothing.
+- A weekly batch lists each item with its payload hash, and its record covers them: an item changed after the batch was approved is refused.
+- FAQ answers count only with a record. A reply batch decided by the FAQ auto-reply rule (5.2) has no record; it posts only when every reply quotes such an answer word for word and the rule's other conditions hold.
+- **The OS rule** makes the records unwritable to the agent. The owner adds it to their own Claude Code settings, with their home's absolute path (on Linux and WSL2 a `denyWrite` entry takes a literal path or a trailing `/**`, and a path missing when the session starts has no effect, so `channel-manager doctor` creates the directory first):
 
-**No OS-level rule is offered yet.** A Claude Code sandbox `denyWrite` on `queue/` would also stop the plugin's own CLI, which the agent runs, from queueing items, recording outcomes and setting the brake. On Linux and WSL2 a `denyWrite` entry takes only a literal path or a trailing `/**`, and a path that does not exist when the session starts has no effect (Claude Code settings reference, "Where wildcards work in sandbox paths", read 2026-11-28).
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "filesystem": {"denyWrite": ["/home/<you>/.config/channel-manager/decisions"]}
+  },
+  "permissions": {
+    "deny": ["Edit(//home/<you>/.config/channel-manager/decisions/**)"]
+  }
+}
+```
 
-**Planned:** the owner's terminal writes each decision into a directory of its own that the agent never writes; posting needs a decision there. That directory is then denied to the agent's sandbox by its literal absolute path, and `channel-manager doctor` tries a write to show the rule holds.
+  `denyWrite` binds the agent's Bash commands; the `Edit(...)` rule binds its Write and Edit tools, which run outside the sandbox (Claude Code sandboxing and permissions docs, read 2026-11-28). A command the agent runs outside the sandbox is not bound by `denyWrite`; whether it may run depends on the permission mode (an allow rule that matches a command also allows its unsandboxed retry, and `bypassPermissions` asks nobody), so for scheduled or headless runs `"allowUnsandboxedCommands": false` belongs in the settings, at the cost of every unsandboxed command the owner otherwise allows. The owner's terminal is not sandboxed, so `approve` still writes. `channel-manager doctor` run from an agent session reports `decisions-protected` and prints these entries while the directory is writable.
+- **The hook** (`hooks/approval_guard.py`) is defence in depth: it refuses Write, Edit, MultiEdit and NotebookEdit into a queue, a token, the brake or the decision records after resolving the path, and shell text that names them. Quoting, globs, variables and interpreters get past text matching.
+- **Not covered yet:**
+  - **An agent that runs its own code.** Every check above runs inside a process the agent starts, and that process can read the channel's OAuth tokens. An agent that writes its own script can call the platform with them and skip every check. Closing this means posting only from the owner's terminal and denying the agent's sandbox read access to the credentials (task: approve-and-post).
+  - **Replay.** A record is never used up: an agent that sets a posted item back to `approved` gets it posted again. The CLI cannot mark a record used, since it cannot write there.
+  - **FAQ auto-replies** are checked against their daily cap when queued, not when posted.
+  - **The brake** can be deleted by anyone who can write the workspace; scheduled runs then go on, while every post still needs a decision.
 
 ## 6. Platform constraints
 

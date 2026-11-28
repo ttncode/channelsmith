@@ -261,3 +261,15 @@ def test_hooks_json_watches_notebook_edits():
     hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())
 
     assert "NotebookEdit" in hooks["hooks"]["PreToolUse"][0]["matcher"].split("|")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/h/.config/channel-manager/decisions/youtube-a/reply-x.json",
+        "/h/.config/channel-manager/decisions/./youtube-a/reply-x.json",
+    ],
+)
+def test_decision_records_are_the_owners_terminal(path):
+    assert denied(write(path))
+    assert denied(bash(f"echo '{{}}' > {path}"))

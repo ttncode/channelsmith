@@ -1,8 +1,9 @@
 """Owner approvals typed in the owner's own terminal (design principle 3).
 
 The agent's tool shell has no controlling terminal, so it cannot open `/dev/tty`; only the
-owner, running `channel-manager approve` in a terminal, can answer here. Every decision is stored
-with `confirmed_by: terminal`, and `publish` posts nothing else.
+owner, running `channel-manager approve` in a terminal, can answer here. Each answer also writes a
+decision record outside the queue (design §5.4), bound to the item exactly as its card showed it;
+posting needs that record.
 """
 
 import io
@@ -12,7 +13,15 @@ from pathlib import Path
 from typing import TextIO
 
 import yaml
-from approval_queue import decide
+from approval_queue import (
+    VERDICTS,
+    decide,
+    payload_digest,
+    read_item,
+    record_owner_decision,
+    shown_digest,
+)
+from snapshot import format_instant
 
 CONFIRMED_BY = "terminal"
 ATTEMPTS = 3
@@ -48,10 +57,18 @@ def approve_interactively(items: list[dict], *, tty: TextIO, now: datetime) -> l
 
 def show(tty: TextIO, number: int, total: int, item: dict) -> None:
     title = one_printable_line(str(item["title"]))
-    lines = [f"\n[{number}/{total}] {item['kind']}: {title}", what_will_happen(item)]
-    lines += [f"  {index}. {option}" for index, option in enumerate(item.get("options") or [], 1)]
+    lines = [f"\n[{number}/{total}] {item['kind']}: {title}", printable(what_will_happen(item))]
+    lines += [
+        f"  {index}. {one_printable_line(str(option))}"
+        for index, option in enumerate(item.get("options") or [], 1)
+    ]
     tty.write("\n".join(lines) + "\n")
     tty.flush()
+
+
+def printable(text: str) -> str:
+    """Every line of a card with its control characters shown as escapes."""
+    return "\n".join(one_printable_line(line) for line in text.split("\n"))
 
 
 def one_printable_line(text: str) -> str:
@@ -76,7 +93,55 @@ def what_will_happen(item: dict) -> str:
         )
     if item.get("kind") == "manage":
         return yaml.safe_dump(payload.get("action"), sort_keys=False, allow_unicode=True).rstrip()
+    if item.get("kind") == "publish":
+        return publish_card(payload)
+    if item.get("kind") == "decision" and "items" in payload:
+        return batch_card(payload["items"])
+    if payload:
+        return (
+            f"{item.get('body', '')}".rstrip()
+            + "\npayload:\n"
+            + yaml.safe_dump(payload, sort_keys=False, allow_unicode=True).rstrip()
+        )
     return str(item.get("body", "")).rstrip()
+
+
+def publish_card(payload: dict) -> str:
+    package = payload.get("package") or {}
+    privacy = package.get("privacy") or package.get("privacy_level")
+    lines = [
+        f"platform: {payload.get('platform')}",
+        f"title: {package.get('title') or package.get('caption')}",
+        f"privacy: {privacy}",
+        f"publish at: {package.get('publish_at') or 'on upload'}",
+        f"tags: {', '.join(package.get('tags') or package.get('hashtags') or [])}",
+        f"description: {str(package.get('description', ''))[:200]}",
+        f"AI disclosure: {'yes' if package.get('ai_disclosure') else 'no'}",
+        f"length: {payload.get('duration_s')} s",
+        f"file: {payload.get('video')}",
+    ]
+    return "\n".join(lines)
+
+
+def batch_card(entries: list) -> str:
+    """Each item the batch approves, read now, and flagged when it differs from what was batched."""
+    lines = []
+    for entry in entries:
+        path = Path(str(entry.get("path") if isinstance(entry, dict) else entry))
+        try:
+            item = read_item(path)
+        except (OSError, ValueError):
+            lines.append(f"- MISSING {path}")
+            continue
+        package = (item.get("payload") or {}).get("package") or {}
+        privacy = package.get("privacy") or package.get("privacy_level")
+        same = isinstance(entry, dict) and entry.get("payload_sha256") == payload_digest(
+            item.get("payload")
+        )
+        flag = "" if same else "  CHANGED since it was batched: reject this batch"
+        disclosure = "yes" if package.get("ai_disclosure") else "no"
+        lines.append(f"- {item.get('title')} — {privacy}, AI disclosure: {disclosure}{flag}")
+    return "\n".join(lines)
 
 
 def ask(tty: TextIO, item: dict, now: datetime) -> dict:
@@ -90,14 +155,13 @@ def ask(tty: TextIO, item: dict, now: datetime) -> dict:
         if verdict == "skip":
             break
         if verdict:
-            decided = decide(
-                Path(item["path"]),
-                verdict,
-                answer=answer,
-                choice=choice,
-                now=now,
-                confirmed_by=CONFIRMED_BY,
-            )
+            try:
+                decided = owner_decides(
+                    Path(item["path"]), verdict, answer=answer, choice=choice, now=now, shown=item
+                )
+            except (ValueError, OSError) as error:
+                tty.write(f"Not decided, it stays pending: {error}\n")
+                return {"path": item["path"], "status": "pending"}
             return {
                 "path": item["path"],
                 "status": decided["status"],
@@ -105,6 +169,33 @@ def ask(tty: TextIO, item: dict, now: datetime) -> dict:
             }
         tty.write("Not understood.\n")
     return {"path": item["path"], "status": "pending"}
+
+
+def owner_decides(
+    item_path: Path,
+    verdict: str,
+    *,
+    answer: str,
+    now: datetime,
+    choice: int | None = None,
+    shown: dict | None = None,
+) -> dict:
+    """Record the owner's decision outside the queue, then decide in the queue.
+
+    `shown` is the item as its card showed it. Raises ValueError when the file changed since
+    (nothing is recorded or decided) and OSError when the record cannot be written (the item
+    stays pending).
+    """
+    current = read_item(item_path)
+    if shown is not None and shown_digest(current) != shown_digest(shown):
+        raise ValueError(f"{item_path.name} changed after its card was shown")
+    if verdict not in VERDICTS:
+        raise ValueError(f"verdict must be one of {list(VERDICTS)}, got {verdict!r}")
+    decided = {**current, "status": VERDICTS[verdict], "choice": choice}
+    record_owner_decision(item_path, {**decided, "decided_at": format_instant(now)})
+    return decide(
+        item_path, verdict, answer=answer, choice=choice, now=now, confirmed_by=CONFIRMED_BY
+    )
 
 
 def meaning(answer: str, options: list) -> tuple[str | None, int | None]:
