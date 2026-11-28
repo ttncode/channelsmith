@@ -63,6 +63,8 @@ def test_bash_bypasses_are_denied(workspace, command):
         "ls -la",
         "uv run python scripts/channel_manager.py queue list --all",
         "uv run python scripts/channel_manager.py publish run --all",
+        "uv run python scripts/channel_manager.py manage apply",
+        "uv run python scripts/channel_manager.py manage queue --file /tmp/action.yaml",
         "yutu video list --channelId UC1",
         "kubectl apply -f ops/queue/workers.yaml",
         ".venv/bin/python -m pytest -q tests/test_approval_queue.py",
@@ -163,6 +165,7 @@ def test_consent_and_brake_files_are_the_owners(path):
     "command",
     [
         "python3 -c 'import engage; engage.record_consent(...)'",
+        "python3 -c 'import youtube_manage; youtube_manage.apply_action(...)'",
         "python3 -c 'from youtube_comments import CommentsClient'",
         "python3 -c 'import brake; brake.brake_path(...).unlink()'",
         "python3 -c 'from publish import run_publish'",

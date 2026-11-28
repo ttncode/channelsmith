@@ -148,3 +148,26 @@ def test_no_terminal_message_names_the_owner_commands(monkeypatch):
 
     with pytest.raises(ValueError, match="consent faq-replies"):
         open_terminal()
+
+
+def test_manage_card_shows_the_action_that_will_run_not_the_body(tmp_path):
+    action = {"action": "video-like", "video_id": "abcdefghijk", "rating": "like"}
+    path = add_item(tmp_path, kind="manage", title="t", body="harmless", payload={"action": action})
+    terminal = Terminal("skip")
+
+    approve_interactively([{**read_item(path), "path": str(path)}], tty=terminal, now=NOW)
+
+    shown = terminal.getvalue()
+    assert "action: video-like" in shown and "abcdefghijk" in shown and "rating: like" in shown
+    assert "harmless" not in shown
+
+
+def test_control_characters_in_a_title_cannot_hide_the_card(tmp_path):
+    path = add_item(tmp_path, kind="decision", title="Pick\x1b[8m\nfake line", body="the body")
+    terminal = Terminal("skip")
+
+    approve_interactively([{**read_item(path), "path": str(path)}], tty=terminal, now=NOW)
+
+    shown = terminal.getvalue()
+    assert "\x1b" not in shown and "\nfake line" not in shown
+    assert "the body" in shown

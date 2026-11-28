@@ -1340,3 +1340,59 @@ def test_pull_skips_a_record_without_a_usable_length(workspace, capsys, monkeypa
     assert output(capsys)["skipped"] == [
         {"video_id": LONG, "reason": "no length in its publish record"}
     ]
+
+
+def test_manage_queue_then_apply_after_the_owners_approval(
+    workspace, capsys, monkeypatch, tmp_path
+):
+    import youtube_manage
+    from approval_queue import decide
+
+    start = ["--start", str(channel_dir(workspace))]
+    action = tmp_path / "action.yaml"
+    action.write_text("action: video-like\nvideo_id: abcdefghijk\nrating: like\n", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(
+        youtube_manage,
+        "run_tool",
+        lambda argv, **options: calls.append(argv) or "",
+    )
+
+    assert run(capsys, "manage", "queue", "--file", str(action), *start) == 0
+    item = output(capsys)["path"]
+    assert run(capsys, "manage", "apply", *start) == 0
+    assert output(capsys) == {"results": [], "errors": []}
+    decide(Path(item), "approve", answer="y", confirmed_by="terminal", now=datetime.now(UTC))
+
+    assert run(capsys, "manage", "apply", *start) == 0
+    assert output(capsys)["results"][0]["status"] == "published"
+    assert calls == [["yutu", "video", "rate", "--ids=abcdefghijk", "--rating=like", "--yes"]]
+
+
+def test_manage_queue_reports_a_bad_action(workspace, capsys, tmp_path):
+    action = tmp_path / "action.yaml"
+    action.write_text("action: video-delete\n", encoding="utf-8")
+
+    code = run(
+        capsys, "manage", "queue", "--file", str(action), "--start", str(channel_dir(workspace))
+    )
+
+    assert code == 2
+    assert "action must be one of" in output(capsys)["error"]
+
+
+def test_manage_queue_reports_a_broken_action_file(workspace, capsys, tmp_path):
+    action = tmp_path / "action.yaml"
+    action.write_text("action: [unclosed\n", encoding="utf-8")
+    start = ["--start", str(channel_dir(workspace))]
+
+    assert run(capsys, "manage", "queue", "--file", str(action), *start) == 2
+    assert run(capsys, "manage", "queue", "--file", str(tmp_path / "none.yaml"), *start) == 2
+
+
+def test_queue_add_cannot_make_a_manage_item(workspace, capsys, tmp_path):
+    body = tmp_path / "body.md"
+    body.write_text("b", encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        main(["queue", "add", "--kind", "manage", "--title", "t", "--body-file", str(body)])

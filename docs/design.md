@@ -26,7 +26,7 @@ A workspace made before that date needs three changes by hand: move each `render
 
 - Managing client accounts.
 - Creating accounts automatically.
-- Liking or hearting automatically.
+- Liking automatically. A like is one action the owner approves (8.9). Hearts have no API.
 - Growth hacks: follow/unfollow, engagement pods, view buying, warm-up scripts.
 - Scraping anything that changes an account.
 
@@ -159,6 +159,7 @@ channel-manager/
     package/                     title, description, tags, thumbnail brief, TikTok post package
     publish/                     approval queue, then upload through the official API
     engage/                      comment triage, reply drafts, approval queue
+    manage/                      channel page, published videos, playlists, likes
     analyze/                     snapshots, KPIs, weekly review, learnings.md
   scripts/                       metrics.py, snapshot.py, trend_score.py, retention.py (data retention),
                                  script_features.py, benchmark.py, dropoffs.py (audience retention),
@@ -187,7 +188,7 @@ The owner needs four commands. The step commands exist for control and debugging
 | `/channel autopilot on\|off` | Installs or removes the cron jobs below for every channel in the workspace. |
 | `/channel doctor` | Checks tools, tokens, quota left, provider keys and the VPN reachability of TikTok, and prints one fix per failure. |
 
-Step commands: `launch`, `research`, `trends`, `plan`, `publish`, `engage` and `report`.
+Step commands: `launch`, `research`, `trends`, `plan`, `publish`, `engage`, `manage` and `report`.
 
 **Autopilot schedule** (local cron calling `claude -p`):
 
@@ -246,6 +247,7 @@ These are the only places the plugin stops for the owner. Each one exists becaus
 
 | # | Step | Why a human | Can it shrink? |
 |---|---|---|---|
+| D0 | Approve a channel change the plugin proposed: description, a video's metadata, a playlist, a like | Decision; YouTube API policy wants consent per action | No |
 | D1 | Approve the reply batch, including the suggested approve or reject for each held or spam comment | Decision; YouTube API policy wants consent per comment | FAQ auto-approve only |
 | D2 | Paste TikTok replies | No reply API | No |
 | D3 | Heart comments (YouTube Studio's bulk "Comments to ❤️", TikTok by hand), and pin the drafted creator comment | No API for hearts or pins | Bulk heart on YouTube |
@@ -532,6 +534,24 @@ The target is replies that sound like a real person, answer questions and make c
    - The share of the audience in the Creator Rewards countries.
 4. **Learnings.** A pattern seen in at least 3 videos goes into `learnings.md`, which `ideate-plan` and the weekly review read. The owner's own top videos join `features.csv` tagged `source: own`, so the benchmark gradually reflects what works on this channel.
 
+### 8.9 Manage (`manage`)
+
+The owner changes the channel itself through the same queue as everything public. One item of kind `manage` holds one action; `manage apply` runs yutu for it only after the owner approved it in their terminal.
+
+| Action | yutu command | Changes |
+|---|---|---|
+| `channel-update` | `channel update` | description, keywords, country, default language |
+| `video-update` | `video update` | title, description, tags, category, privacy, playlist |
+| `video-like` | `video rate` | a like on one video, or its removal; never a dislike |
+| `playlist-create` | `playlist insert` | a new playlist |
+| `playlist-add` | `playlistItem insert` | a video in a playlist |
+
+- yutu reads the current values before an update, so a field left out is kept (read in yutu v0.11.1's `pkg/`, 2026-11-28).
+- Each action costs 50 quota units (100 for a video update that also adds the video to a playlist) and is refused when fewer are left. A braked channel applies nothing.
+- The approval is the "prior specific and express consent" YouTube's API policy asks for before an automated like or edit. A like is never auto-approved, and one item likes one video.
+- Code checks every field before the item is queued and again before it runs, because the item is a file. `manage apply` reads only the channel's own queue, and refuses an item whose payload no longer matches the hash stored when the owner decided (`payload_sha256`, which every decided item now carries).
+- No API exists for creator hearts, pinning a comment or community posts (the `posts` resource is open to launch partners only until 2027); the owner does those in Studio.
+
 ## 9. Build phases
 
 | Phase | Scope | Done when |
@@ -541,6 +561,7 @@ The target is replies that sound like a real person, answer questions and make c
 | 3 | `publish` and the approval queue, yutu MCP per channel, TikTok inbox and package modes | Open questions 1 and 2 resolved; one approved YouTube upload; one TikTok package posted by the owner |
 | 4 | `analyze`, the weekly review, `dropoffs.py` | The first weekly review and drop-off report come from real data. Open questions 3 and 10 are resolved. |
 | 5 | `engage` with `select_replies.py` and `reply-rules.md`, early comment passes, `/channel autopilot`, auto-approve rules, notifications | A full week runs from cron. The owner's time stays within the 5.3 targets: under 5 minutes a day and 15–20 minutes a week. Replies go out only when approved or matched by an auto-approve rule. |
+| 6 | `manage`: channel, video, playlist and like actions through the queue | One approved action changes the owner's channel through yutu |
 
 ## 10. Open questions and risks
 

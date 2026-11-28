@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
+import yaml
 from approval_queue import decide
 
 CONFIRMED_BY = "terminal"
@@ -46,10 +47,16 @@ def approve_interactively(items: list[dict], *, tty: TextIO, now: datetime) -> l
 
 
 def show(tty: TextIO, number: int, total: int, item: dict) -> None:
-    lines = [f"\n[{number}/{total}] {item['kind']}: {item['title']}", what_will_happen(item)]
+    title = one_printable_line(str(item["title"]))
+    lines = [f"\n[{number}/{total}] {item['kind']}: {title}", what_will_happen(item)]
     lines += [f"  {index}. {option}" for index, option in enumerate(item.get("options") or [], 1)]
     tty.write("\n".join(lines) + "\n")
     tty.flush()
+
+
+def one_printable_line(text: str) -> str:
+    """Control characters shown as escapes: a title cannot hide or rewrite the card below it."""
+    return "".join(char if char.isprintable() else repr(char)[1:-1] for char in text)
 
 
 def what_will_happen(item: dict) -> str:
@@ -67,6 +74,8 @@ def what_will_happen(item: dict) -> str:
             f"- {s['status']}: {s['comment_id']} {s.get('text', '')}"
             for s in payload.get("suggestions", [])
         )
+    if item.get("kind") == "manage":
+        return yaml.safe_dump(payload.get("action"), sort_keys=False, allow_unicode=True).rstrip()
     return str(item.get("body", "")).rstrip()
 
 

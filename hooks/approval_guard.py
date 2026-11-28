@@ -26,7 +26,7 @@ QUEUE_YAML = re.compile(r"(^|[\s'\"=/])queue/[^\s'\"]*\.ya?ml")
 CD_QUEUE = re.compile(r"\bcd\s+\S*queue/?(\s|$|&|;)")
 CHANNEL_MANAGER_MODULES = (
     "approval_queue|terminal_approval|engage|youtube_comments|google_signin|brake|publish"
-    "|youtube_publish|tiktok_publish|autopilot|notify|published"
+    "|youtube_publish|tiktok_publish|autopilot|notify|published|youtube_manage"
 )
 APPROVAL_CODE = re.compile(rf"\b(import|from)\s+({CHANNEL_MANAGER_MODULES})\b")
 CHANNEL_MANAGER_STATE = re.compile(r"\.channel-manager\b")
@@ -80,7 +80,7 @@ def bash_decision(command: str, cwd: str) -> dict | None:
         )
     if YUTU_WRITE.search(command):
         return deny(
-            "uploads and edits go through `channel-manager publish run`, after the owner approves"
+            "uploads and edits go through `channel-manager publish run` or `manage apply`, after the owner approves"
         )
     if TOKEN_FILE.search(command):
         return deny(
