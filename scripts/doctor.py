@@ -3,6 +3,8 @@
 Each check is `{name, ok, detail, fix}`; a failed check carries exactly one fix line.
 """
 
+import contextlib
+import errno
 import http.client
 import json
 import shutil
@@ -30,6 +32,8 @@ YUTU_INSTALL = "install yutu v0.11.1 (npm i -g @eat-pray-ai/yutu@0.11.1)"
 FFPROBE_INSTALL = "install ffmpeg with your package manager; ffprobe ships with it"
 FFMPEG_INSTALL = "install ffmpeg with your package manager (e.g. sudo apt install ffmpeg)"
 REACH_TIMEOUT_SECONDS = 5
+# How Linux refuses a write: no permission, not permitted, or a read-only mount (the sandbox).
+WRITE_REFUSED = {errno.EACCES, errno.EPERM, errno.EROFS}
 
 
 def reach_url(url: str) -> bool:
@@ -85,34 +89,50 @@ def run_checks(
 def decisions_check() -> dict:
     """The owner's decision records must be unwritable to the agent; run from an agent session."""
     directory = decisions_root()
+    rules = (
+        f'sandbox.filesystem.denyWrite ["{directory}"] and '
+        f'permissions.deny ["Edit(/{directory}/**)"]'
+    )
     try:
-        probe_write(directory)
-    except PermissionError:
-        detail = (
-            f"{directory} is not writable from here (the Edit rule for file tools is not tested)"
-        )
-        return check("decisions-protected", True, detail)
+        written = probe_write(directory)
     except OSError as error:
         detail = f"cannot test {directory}: {error}"
         return check(
             "decisions-protected", False, detail, "fix the error above, then run doctor again"
         )
-    fix = (
-        "add to your own Claude Code settings (design §5.4): "
-        f'sandbox.filesystem.denyWrite ["{directory}"] and '
-        f'permissions.deny ["Edit(/{directory}/**)"]'
-    )
+    if not written:
+        detail = (
+            f"{directory} is not writable from here; the agent's file tools and any command run "
+            f"outside the sandbox are not tested, so keep these in your settings: {rules}"
+        )
+        return check("decisions-protected", True, detail)
+    fix = f"add to your own Claude Code settings (design §5.4): {rules}"
     return check("decisions-protected", False, f"{directory} is writable from this session", fix)
 
 
-def probe_write(directory: Path) -> None:
-    """Create the directory (a sandbox rule needs it to exist) and try one file in it."""
-    directory.mkdir(parents=True, exist_ok=True)
-    for folder in (directory.parent, directory):
-        folder.chmod(PRIVATE_DIR)
+def probe_write(directory: Path) -> bool:
+    """Whether a file could be written in the directory (created first: a sandbox rule needs it).
+
+    Only the write's own refusal means "no": creating or tightening the directory is best effort,
+    and a probe that was written counts as written even when it cannot be removed. Raises
+    OSError when the write fails for another reason.
+    """
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        for folder in (directory.parent, directory):
+            folder.chmod(PRIVATE_DIR)
+    except OSError:
+        pass  # the write below says whether the directory is writable
     probe = directory / ".write-probe"
-    probe.write_text("", encoding="utf-8")
-    probe.unlink()
+    try:
+        probe.write_text("", encoding="utf-8")
+    except OSError as error:
+        if error.errno in WRITE_REFUSED:
+            return False
+        raise
+    with contextlib.suppress(OSError):
+        probe.unlink()
+    return True
 
 
 def youtube_oauth_check(credentials: Path, profile: dict, now: datetime) -> dict:

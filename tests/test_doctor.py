@@ -74,7 +74,7 @@ def test_all_green(tmp_path, home, monkeypatch):
 
 
 def sandbox_refuses(directory):
-    raise PermissionError("sandbox: write denied")
+    return False
 
 
 def test_missing_credentials_dir_has_one_fix(tmp_path, home):
@@ -319,7 +319,7 @@ def test_decisions_dir_the_agent_cannot_write_passes(tmp_path, home, monkeypatch
     channel_md = make_channel(tmp_path)
 
     def refused(directory):
-        raise PermissionError("sandbox: write denied")
+        return False
 
     monkeypatch.setattr(doctor, "probe_write", refused)
 
@@ -339,3 +339,64 @@ def test_only_a_refused_write_counts_as_protected(tmp_path, home, monkeypatch):
     check = run(channel_md)["decisions-protected"]
     assert check["ok"] is False
     assert "No space left" in check["detail"]
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        OSError(30, "Read-only file system"),
+        OSError(1, "Operation not permitted"),
+        PermissionError(13, "Permission denied"),
+    ],
+)
+def test_every_kind_of_write_refusal_counts_as_protected(tmp_path, home, monkeypatch, refusal):
+    from pathlib import Path
+
+    channel_md = make_channel(tmp_path)
+
+    def refused(self, *args, **kwargs):
+        raise refusal
+
+    monkeypatch.setattr(Path, "write_text", refused)
+
+    check = run(channel_md)["decisions-protected"]
+    assert check["ok"] is True
+    assert "not writable" in check["detail"]
+
+
+def test_a_refused_chmod_alone_does_not_count_as_protected(tmp_path, home, monkeypatch):
+    from pathlib import Path
+
+    channel_md = make_channel(tmp_path)
+
+    def read_only_parent(self, mode):
+        raise OSError(30, "Read-only file system")
+
+    monkeypatch.setattr(Path, "chmod", read_only_parent)
+
+    assert run(channel_md)["decisions-protected"]["ok"] is False
+
+
+def test_a_probe_that_was_written_counts_as_writable_even_if_it_cannot_be_removed(
+    tmp_path, home, monkeypatch
+):
+    from pathlib import Path
+
+    channel_md = make_channel(tmp_path)
+
+    def stuck(self, missing_ok=False):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "unlink", stuck)
+
+    assert run(channel_md)["decisions-protected"]["ok"] is False
+
+
+def test_a_pass_still_names_the_settings_entries(tmp_path, home, monkeypatch):
+    import doctor
+
+    channel_md = make_channel(tmp_path)
+    monkeypatch.setattr(doctor, "probe_write", sandbox_refuses)
+
+    detail = run(channel_md)["decisions-protected"]["detail"]
+    assert "not writable" in detail and "denyWrite" in detail and "Edit(" in detail
