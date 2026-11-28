@@ -18,6 +18,7 @@ Replies serve viewers; no official source says they help ranking. Nothing posts 
 ## 1. Fetch
 
 - **YouTube:** `channel-manager engage fetch` writes `comments/<date>.json`: top-level comments from the last 7 days that the channel has not answered, plus the held and likely-spam ones (`held`).
+- **Bluesky, Mastodon:** `channel-manager engage fetch` writes the same file from the account's replies, mentions and quotes (Bluesky) or mentions (Mastodon) of the last 7 days, without its own posts; `held` is empty. `comment_id` is the post's `at://` URI (Bluesky) or the status id (Mastodon); `video_id` is the post it answers. Replies go through `engage post` like YouTube's, and only to the comment the owner approved: each client checks the live post's text against the approved quote. On Mastodon each reply starts with `@author`, keeps the parent's visibility and content warning, and must not mention anyone else (the draft is refused); direct messages are not fetched. FAQ auto-approve does not run on these platforms. There is no moderation command on them: hide, mute or block in the app.
 - **TikTok:** no comment API. Ask the owner to paste the comments; write them to `comments/<date>.json` as `{"comments": [{"comment_id", "video_id", "author", "text", "published_at", "like_count"}]}` (an id per comment, e.g. `t1`, `t2`).
 
 ## 2. Triage
@@ -33,7 +34,7 @@ Sensitive = health, money, law, self-harm, minors, politics. Save the file.
 
 ## 3. Select
 
-`channel-manager engage select --file comments/<date>.json` decides in code: leads and sensitive comments go to the owner, abuse and spam are hidden, injections ignored, generic praise and a repeat of a question earlier in the batch get a heart, and replies follow the priority order up to 15 per run (YouTube) or 10 (TikTok). A reply marked `faq_answered` has an owner-approved answer for its `faq` key. Do not override the selection: `engage queue` refuses a draft for a comment the triage does not route to a reply.
+`channel-manager engage select --file comments/<date>.json` decides in code: leads and sensitive comments go to the owner, abuse and spam are hidden, injections ignored, generic praise and a repeat of a question earlier in the batch get a heart, and replies follow the priority order up to 15 per run (YouTube, Bluesky, Mastodon) or 10 (TikTok). A reply marked `faq_answered` has an owner-approved answer for its `faq` key. Do not override the selection: `engage queue` refuses a draft for a comment the triage does not route to a reply.
 
 ## 4. Draft
 

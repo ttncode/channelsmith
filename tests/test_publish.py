@@ -508,3 +508,14 @@ def test_item_approved_before_records_existed_says_queue_it_again(tmp_path, home
 
     with pytest.raises(ValueError, match="queue it again"):
         run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_a_social_channel_has_no_videos_to_publish(tmp_path, monkeypatch):
+    import publish
+
+    monkeypatch.setattr(publish, "load_channel_profile", lambda path: {"platform": "bluesky"})
+
+    with pytest.raises(ValueError, match="bluesky channels have no videos"):
+        publish.queue_publish(
+            tmp_path / "channel.md", "idea", now=datetime(2026, 11, 28, tzinfo=UTC)
+        )

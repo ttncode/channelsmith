@@ -128,3 +128,12 @@ def test_caps(platform, cap):
 def test_unknown_category_refused():
     with pytest.raises(ValueError, match="category"):
         select([comment("x", "rant")])
+
+
+@pytest.mark.parametrize("platform", ["bluesky", "mastodon"])
+def test_social_platforms_reply_to_fifteen_a_run(platform):
+    comments = [comment(f"c{index}", "question", likes=index) for index in range(20)]
+
+    selected = select(comments, platform=platform)
+
+    assert len(selected["reply"]) == 15

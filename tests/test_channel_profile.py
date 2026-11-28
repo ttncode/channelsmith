@@ -233,3 +233,44 @@ def test_fields_of_the_removed_production_flow_are_ignored(tmp_path):
     profile = load_channel_profile(write_channel(tmp_path, BRAND, channel))
 
     assert profile["voice"]["persona"] == "calm"
+
+
+def social_channel(platform, handle):
+    channel_id = f"{platform}-{handle[1:]}"
+    channel = {
+        **{key: value for key, value in CHANNEL.items() if key != "account"},
+        "id": channel_id,
+        "platform": platform,
+        "handle": handle,
+        "credentials": f"~/.config/channel-manager/{channel_id}/",
+    }
+    return channel, channel_id
+
+
+@pytest.mark.parametrize(
+    ("platform", "handle"),
+    [("bluesky", "@inner.bsky.social"), ("mastodon", "@inner@mastodon.social")],
+)
+def test_bluesky_and_mastodon_channels_load(tmp_path, platform, handle):
+    channel, channel_id = social_channel(platform, handle)
+
+    profile = load_channel_profile(write_channel(tmp_path, BRAND, channel, channel_id))
+
+    assert (profile["platform"], profile["id"]) == (platform, channel_id)
+
+
+@pytest.mark.parametrize(
+    "handle",
+    ["@inner", "@inner@localhost", "@inner@127.0.0.1", "@inner@host.example:8080", "@a@b@c.org"],
+)
+def test_a_mastodon_handle_names_a_plain_instance_domain(tmp_path, handle):
+    channel, channel_id = social_channel("mastodon", handle)
+
+    with pytest.raises(ChannelProfileError, match="instance"):
+        load_channel_profile(write_channel(tmp_path, BRAND, channel, channel_id))
+
+
+def test_mastodon_instance_is_read_from_the_handle():
+    from channel_profile import mastodon_instance
+
+    assert mastodon_instance("@inner@Mastodon.Social") == "mastodon.social"

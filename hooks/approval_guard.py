@@ -29,6 +29,7 @@ CD_QUEUE = re.compile(r"\bcd\s+\S*queue/?(\s|$|&|;)")
 CHANNEL_MANAGER_MODULES = (
     "approval_queue|terminal_approval|engage|youtube_comments|google_signin|brake|publish"
     "|youtube_publish|tiktok_publish|autopilot|notify|published|youtube_manage"
+    "|bluesky_client|mastodon_client|channel_manager"
 )
 APPROVAL_CODE = re.compile(rf"\b(import|from)\s+({CHANNEL_MANAGER_MODULES})\b")
 CHANNEL_MANAGER_STATE = re.compile(r"\.channel-manager\b")
@@ -38,6 +39,7 @@ YUTU_WRITE = re.compile(
 )
 TOKEN_FILE = re.compile(
     r"(youtube\.token|tiktok-token|tiktok-app|client_secret|consent)[^/\s'\"]*\.json"
+    r"|\b(bluesky|mastodon)\.json"
 )
 BRAKE_FILE = re.compile(r"\.channel-manager/brake(/|\b)")
 DECISION_RECORD = re.compile(r"\.config/channel-manager/decisions(/|\b)")

@@ -76,8 +76,10 @@ class CommentsClient:
             if not page:
                 return found
 
-    def reply(self, parent_id: str, text: str) -> str:
+    def reply(self, parent_id: str, text: str, *, quote: str) -> str:
         """Post one reply under a top-level comment; returns the reply's id."""
+        # shortcut: unlike the Bluesky and Mastodon clients, the parent's text is not checked
+        # against the approved `quote` (a 1-unit comments.list call); add it with that read.
         body = {"snippet": {"parentId": parent_id, "textOriginal": text}}
         answer = self.call(
             "POST", "/comments?part=snippet", body=json.dumps(body).encode(), units=WRITE_UNITS

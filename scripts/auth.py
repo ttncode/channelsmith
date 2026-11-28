@@ -6,6 +6,7 @@ so doctor asks for a new sign-in a week after the last one.
 """
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -25,6 +26,21 @@ def record_auth(credentials: Path, platform: str, now: datetime) -> None:
     entries = json.loads(log.read_text(encoding="utf-8")) if log.is_file() else {}
     entries[platform] = now.isoformat()
     log.write_text(json.dumps(entries), encoding="utf-8")
+
+
+def save_secret(path: Path, data: dict) -> None:
+    """Write `data` as JSON only the owner can read.
+
+    The file is written beside `path` and renamed over it: a link planted at `path` is replaced,
+    never followed, and a stopped write leaves the old file.
+    """
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.new")
+    temporary.unlink(missing_ok=True)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+        json.dump(data, file)
+    os.replace(temporary, path)
 
 
 def last_auth(credentials: Path, platform: str) -> datetime | None:

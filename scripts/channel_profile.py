@@ -15,7 +15,7 @@ DEFAULTS = {
 }
 
 CHOICES = {
-    "platform": {"youtube", "tiktok"},
+    "platform": {"youtube", "tiktok", "bluesky", "mastodon"},
     "presentation": {"faceless", "on-camera", "hybrid"},
     "auto_approve.publish": {"after-batch", "never"},
     "notify": {"slack", "ntfy", "none"},
@@ -27,6 +27,12 @@ REPLY_KINDS = {"faq"}
 TIKTOK_ACCOUNT_TYPES = {"personal", "business"}
 LANGUAGE_PATTERN = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 REGION_PATTERN = re.compile(r"[A-Z]{2}")
+VIDEO_PLATFORMS = ("youtube", "tiktok")
+SOCIAL_PLATFORMS = ("bluesky", "mastodon")
+# The token goes to this host: a plain DNS name only, no IP address, port, path or user info.
+INSTANCE_PATTERN = re.compile(
+    r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+)
 
 # channel.md sits at <workspace>/brands/<brand>/channels/<id>/channel.md
 WORKSPACE_LEVELS_ABOVE_CHANNEL_DIR = 3
@@ -159,10 +165,29 @@ def check_identity(profile: dict, channel_dir: Path) -> list[str]:
     if not isinstance(handle, str) or not handle.startswith("@") or len(handle) < 2:
         return [f"handle must start with @, got {handle!r}"]
 
+    if profile.get("platform") == "mastodon":
+        try:
+            mastodon_instance(handle)
+        except ValueError as error:
+            return [str(error)]
+
     expected_id = f"{profile.get('platform')}-{handle[1:]}"
     if profile.get("id") != expected_id or channel_dir.name != expected_id:
         return [f"id must be {expected_id!r} and match the directory name {channel_dir.name!r}"]
     return []
+
+
+def mastodon_instance(handle: str) -> str:
+    """The instance domain of a Mastodon handle `@user@instance`, lower-cased.
+
+    Raises ValueError when the handle names no user or no plain instance domain.
+    """
+    user, _, instance = handle.removeprefix("@").partition("@")
+    if not user or not INSTANCE_PATTERN.fullmatch(instance.lower()):
+        raise ValueError(
+            f"a Mastodon handle is @user@instance with the instance a plain domain name, got {handle!r}"
+        )
+    return instance.lower()
 
 
 def check_audience(profile: dict) -> list[str]:

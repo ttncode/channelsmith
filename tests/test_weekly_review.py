@@ -320,3 +320,12 @@ def test_write_review_keeps_text_of_a_file_without_marker(tmp_path):
     assert path.read_text(encoding="utf-8").endswith(
         "<!-- numbers end -->\nOwner wrote this first.\n"
     )
+
+
+def test_a_social_channel_has_no_weekly_video_review(tmp_path):
+    from weekly_review import weekly_review
+
+    with pytest.raises(ValueError, match="mastodon channels have no videos"):
+        weekly_review(
+            tmp_path, week="2026-W48", platform="mastodon", now=datetime(2026, 11, 28, tzinfo=UTC)
+        )

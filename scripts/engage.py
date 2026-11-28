@@ -28,7 +28,7 @@ from typing import TextIO
 
 import approval_queue
 from brake import ensure_not_braked
-from channel_profile import credentials_dir, load_channel_profile
+from channel_profile import SOCIAL_PLATFORMS, credentials_dir, load_channel_profile
 from reply_lint import lint_replies
 from select_replies import decided_action
 from snapshot import format_instant, parse_instant
@@ -143,6 +143,9 @@ def is_faq_reply(reply: dict, answers: dict[str, str]) -> bool:
 
 
 def faq_auto_enabled(channel_md: Path, profile: dict) -> bool:
+    # The consent the owner signs (CONSENT_TEXT) names YouTube's policy, not these platforms'.
+    if profile["platform"] in SOCIAL_PLATFORMS:
+        return False
     credentials = credentials_dir(profile["credentials"], channel_md.parent)
     return (
         "faq" in profile["auto_approve"]["replies"]
@@ -188,7 +191,9 @@ def add_batch(
     channel_dir: Path, profile: dict, replies: list[dict], *, origin: str, now: datetime
 ) -> Path:
     platform = profile["platform"]
-    cost = f"{len(replies) * REPLY_UNITS} units" if platform == "youtube" else "pasted by hand"
+    cost = {"youtube": f"{len(replies) * REPLY_UNITS} units", "tiktok": "pasted by hand"}.get(
+        platform, "no quota"
+    )
     body = f"{len(replies)} replies on {platform} ({cost}):\n" + "".join(
         f"\n> {reply['quote']}\n  {reply['category']} → {reply['text']}\n" for reply in replies
     )
@@ -337,7 +342,7 @@ def post_each(
         for reply in (reply for reply in replies if reply["comment_id"] not in done):
             if posted:
                 sleep(SPACING_SECONDS)
-            reply_id = client.reply(reply["comment_id"], reply["text"])
+            reply_id = client.reply(reply["comment_id"], reply["text"], quote=reply["quote"])
             posted.append({"comment_id": reply["comment_id"], "reply_id": reply_id})
             approval_queue.record_posted(item_path, posted)
     except Exception as error:

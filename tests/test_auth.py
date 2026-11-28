@@ -39,3 +39,30 @@ def test_mcp_config_one_server_per_youtube_channel(tmp_path, monkeypatch):
     assert list(servers) == ["yutu-youtube-acme"]
     assert servers["yutu-youtube-acme"]["args"] == ["mcp", "-m", "stdio"]
     assert servers["yutu-youtube-acme"]["env"]["YUTU_ROOT"] == "/"
+
+
+def test_a_saved_secret_replaces_a_planted_link_and_leaves_its_target(tmp_path):
+    from auth import save_secret
+
+    target = tmp_path / "elsewhere.txt"
+    target.write_text("keep")
+    link = tmp_path / "credentials" / "bluesky.json"
+    link.parent.mkdir()
+    link.symlink_to(target)
+
+    save_secret(link, {"app_password": "app-pass"})
+
+    assert target.read_text() == "keep"
+    assert not link.is_symlink() and link.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_saved_secret_makes_an_existing_shared_file_private(tmp_path):
+    from auth import save_secret
+
+    path = tmp_path / "mastodon.json"
+    path.write_text("{}")
+    path.chmod(0o644)
+
+    save_secret(path, {"access_token": "t"})
+
+    assert path.stat().st_mode & 0o777 == 0o600

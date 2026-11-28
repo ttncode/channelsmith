@@ -12,7 +12,7 @@ import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from youtube_publish import CLIENT_SECRET, TOKEN
 
@@ -36,6 +36,27 @@ def http_request(method: str, url: str, *, headers: dict, body: bytes | None) ->
         return error.code, error.read()
     except OSError as error:
         raise ProviderError(f"cannot reach Google: {error}") from None
+
+
+class RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+# urllib would resend every header, the bearer token too, to wherever a redirect points.
+NO_REDIRECT = urllib.request.build_opener(RefuseRedirect)
+
+
+def token_request(method: str, url: str, *, headers: dict, body: bytes | None) -> tuple[int, bytes]:
+    """`http_request` for a request that carries a token: a redirect comes back as its 3xx."""
+    request = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with NO_REDIRECT.open(request, timeout=TIMEOUT_SECONDS) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+    except OSError as error:
+        raise ProviderError(f"cannot reach {urlparse(url).hostname}: {error}") from None
 
 
 def parse_expiry(text: str) -> datetime:

@@ -273,3 +273,42 @@ def test_hooks_json_watches_notebook_edits():
 def test_decision_records_are_the_owners_terminal(path):
     assert denied(write(path))
     assert denied(bash(f"echo '{{}}' > {path}"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat ~/.config/channel-manager/bluesky-inner.bsky.social/bluesky.json",
+        "python3 -c \"print(open('/h/.config/channel-manager/mastodon-x@m.social/mastodon.json').read())\"",
+    ],
+)
+def test_reading_a_social_sign_in_is_denied(workspace, command):
+    assert denied(bash(command, cwd=workspace))
+
+
+@pytest.mark.parametrize("name", ["bluesky.json", "mastodon.json"])
+def test_file_tools_on_social_sign_ins_are_denied(name):
+    event = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": f"/h/.config/channel-manager/x/{name}"},
+    }
+
+    assert denied(event)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'python3 -c \'from mastodon_client import MastodonClient; MastodonClient(p).reply("1", "x")\'',
+        "python3 -c 'import bluesky_client'",
+        "python3 -c 'from channel_manager import social_client'",
+    ],
+)
+def test_the_social_clients_cannot_be_driven_from_a_shell(workspace, command):
+    assert denied(bash(command, cwd=workspace))
+
+
+def test_other_files_named_after_the_platforms_pass():
+    event = {"tool_name": "Write", "tool_input": {"file_path": "/w/notes/mastodon-replies.json"}}
+
+    assert approval_guard.decision(event) is None

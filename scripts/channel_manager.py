@@ -5,6 +5,7 @@ Usage: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/channel_manager.py" <command> [opt
 
 import argparse
 import csv
+import getpass
 import json
 import os
 import shutil
@@ -26,11 +27,19 @@ import trend_sources
 import yaml
 import youtube_manage
 from analyze import IDEA_ID, pull_week, write_dropoffs
-from auth import mcp_config, record_auth, youtube_auth_argv
+from auth import mcp_config, record_auth, save_secret, youtube_auth_argv
 from autopilot import early_passes_due, record_pass
 from benchmark import benchmark_bands, benchmark_features, write_benchmark
+from bluesky_client import CREDENTIALS_FILE as BLUESKY_CREDENTIALS
+from bluesky_client import BlueskyClient
+from bluesky_client import sign_in as bluesky_sign_in
 from brake import brake_status, clear_brake, set_brake
-from channel_profile import credentials_dir, load_channel_profile
+from channel_profile import (
+    SOCIAL_PLATFORMS,
+    credentials_dir,
+    load_channel_profile,
+    mastodon_instance,
+)
 from channel_status import channel_status
 from engage import (
     faq_answers,
@@ -43,6 +52,9 @@ from engage import (
     record_consent,
     revoke_consent,
 )
+from mastodon_client import CREDENTIALS_FILE as MASTODON_CREDENTIALS
+from mastodon_client import MastodonClient
+from mastodon_client import verify as mastodon_verify
 from metrics import cadence, outlier_scores, write_outliers_csv
 from notify import send_digest
 from published import record_owner_post
@@ -231,6 +243,8 @@ def add_publish_commands(commands) -> None:
     tiktok = command(signing_in, "tiktok", run_auth_tiktok)
     tiktok.add_argument("--code", required=True)
     tiktok.add_argument("--redirect-uri", required=True)
+    command(signing_in, "bluesky", run_auth_bluesky)
+    command(signing_in, "mastodon", run_auth_mastodon)
     command(commands, "mcp-config", run_mcp_config).add_argument("--write", action="store_true")
 
 
@@ -775,6 +789,85 @@ def run_auth_tiktok(arguments) -> dict:
     return {"platform": "tiktok", "refresh_expires_at": token["refresh_expires_at"]}
 
 
+def run_auth_bluesky(arguments) -> dict:
+    """Save the channel's Bluesky app password, typed unseen in the owner's terminal, once it signs in."""
+    channel_md = social_channel(arguments.start, "bluesky")
+    handle = load_channel_profile(channel_md)["handle"][1:]
+    password = ask_owner_secret(
+        f"App password for @{handle} (Bluesky: Settings > Privacy and security > App passwords): "
+    )
+    session = bluesky_sign_in(handle, password)
+    if session["handle"].lower() != handle.lower():
+        raise ValueError(
+            f"that app password signs in as @{session['handle']}, not @{handle}: nothing saved"
+        )
+    return save_sign_in(
+        channel_md, "bluesky", BLUESKY_CREDENTIALS, {"handle": handle, "app_password": password}
+    )
+
+
+def run_auth_mastodon(arguments) -> dict:
+    """Save the channel's Mastodon access token, typed unseen in the owner's terminal, once it works."""
+    channel_md = social_channel(arguments.start, "mastodon")
+    handle = load_channel_profile(channel_md)["handle"]
+    instance = mastodon_instance(handle)
+    user = handle[1:].partition("@")[0]
+    confirm_instance(instance)
+    token = ask_owner_secret(
+        f"Access token for {handle} (https://{instance}/settings/applications, scopes "
+        "read:accounts read:notifications read:statuses write:statuses): "
+    )
+    acct = str(mastodon_verify(instance, token).get("acct", ""))
+    if acct.lower() not in (user.lower(), f"{user}@{instance}".lower()):
+        raise ValueError(f"that token belongs to @{acct}, not {handle}: nothing saved")
+    return save_sign_in(
+        channel_md, "mastodon", MASTODON_CREDENTIALS, {"instance": instance, "access_token": token}
+    )
+
+
+def confirm_instance(instance: str) -> None:
+    """The owner types the instance back: the token is about to be sent there, and channel.md,
+    where the handle names it, is a file the agent can edit."""
+    with open_terminal() as tty:
+        tty.write(f"The token will be sent to https://{instance}\nType that instance to confirm: ")
+        tty.flush()
+        typed = tty.readline().strip().lower()
+    if typed != instance:
+        raise ValueError(
+            f"instance not confirmed ({typed!r} is not {instance!r}): nothing sent or saved"
+        )
+
+
+def social_channel(start: Path, platform: str) -> Path:
+    channel_md = single_channel(start)
+    if load_channel_profile(channel_md)["platform"] != platform:
+        raise ValueError(f"{channel_md.parent.name} is not a {platform} channel")
+    return channel_md
+
+
+def ask_owner_secret(prompt: str) -> str:
+    """A secret the owner types in their own terminal, without echo; refused in the agent's shell."""
+    with open_terminal():
+        secret = getpass.getpass(prompt).strip()
+    if not secret:
+        raise ValueError("nothing typed: nothing saved")
+    return secret
+
+
+def save_sign_in(channel_md: Path, platform: str, file_name: str, secret: dict) -> dict:
+    credentials = credentials_dir(
+        load_channel_profile(channel_md)["credentials"], channel_md.parent
+    )
+    save_secret(credentials / file_name, secret)
+    now = datetime.now(UTC)
+    record_auth(credentials, platform, now)
+    return {
+        "platform": platform,
+        "signed_in": now.isoformat(),
+        "saved": str(credentials / file_name),
+    }
+
+
 def run_mcp_config(arguments) -> dict:
     """yutu MCP servers, one per YouTube channel; `--write` merges them into the workspace .mcp.json."""
     root = find_workspace(arguments.start.absolute())
@@ -801,9 +894,16 @@ def analyze_week(arguments, now: datetime) -> str:
     return arguments.week or iso_week(now - timedelta(days=7))
 
 
+def refuse_social(channel_md: Path) -> None:
+    platform = load_channel_profile(channel_md)["platform"]
+    if platform in SOCIAL_PLATFORMS:
+        raise ValueError(f"{platform} channels have no videos to analyze")
+
+
 def run_analyze_pull(arguments) -> dict:
     """The week's YouTube Analytics and the retention curves now due (design §8.8)."""
     channel_md = single_channel(arguments.start)
+    refuse_social(channel_md)
     if load_channel_profile(channel_md)["platform"] != "youtube":
         raise ValueError(
             "TikTok has no analytics API here: the owner drops the Studio export in "
@@ -818,6 +918,7 @@ def run_analyze_pull(arguments) -> dict:
 def run_analyze_dropoffs(arguments) -> dict:
     now = utc_now()
     channel_md = single_channel(arguments.start)
+    refuse_social(channel_md)
     if load_channel_profile(channel_md)["platform"] != "youtube":
         raise ValueError(
             "TikTok gives no retention curve outside TikTok Studio: drop-offs are YouTube only"
@@ -845,10 +946,25 @@ def comments_client(channel_md: Path) -> CommentsClient:
     return CommentsClient(credentials, find_workspace(channel_md))
 
 
+def social_client(channel_md: Path) -> BlueskyClient | MastodonClient:
+    profile = load_channel_profile(channel_md)
+    credentials = credentials_dir(profile["credentials"], channel_md.parent)
+    return (
+        BlueskyClient(credentials)
+        if profile["platform"] == "bluesky"
+        else MastodonClient(credentials)
+    )
+
+
 def youtube_channel(channel_md: Path) -> None:
-    if load_channel_profile(channel_md)["platform"] != "youtube":
+    platform = load_channel_profile(channel_md)["platform"]
+    if platform == "tiktok":
         raise ValueError(
             "TikTok has no comment API: paste the comments into comments/<date>.json and replies go to a paste sheet"
+        )
+    if platform != "youtube":
+        raise ValueError(
+            f"comment moderation runs on YouTube only: on {platform}, hide or block in the app"
         )
 
 
@@ -859,24 +975,32 @@ def read_json_file(path: Path):
 def run_engage_fetch(arguments) -> dict:
     """The last days' unanswered comments and the held ones, into `comments/<date>.json`."""
     channel_md = single_channel(arguments.start)
-    youtube_channel(channel_md)
     now = utc_now()
+    since = now - timedelta(days=arguments.days)
+    if load_channel_profile(channel_md)["platform"] in SOCIAL_PLATFORMS:
+        comments = social_client(channel_md).comments(since=since)
+        data = {"fetched_at": now.isoformat(), "comments": comments, "held": []}
+    else:
+        data = {"fetched_at": now.isoformat(), **youtube_comments(channel_md, since)}
+    path = channel_md.parent / "comments" / f"{now.date().isoformat()}.json"
+    data["comments"] = keep_triage(path, data["comments"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    return {"file": str(path), "comments": len(data["comments"]), "held": len(data["held"])}
+
+
+def youtube_comments(channel_md: Path, since: datetime) -> dict:
+    youtube_channel(channel_md)
     client = comments_client(channel_md)
     channel_id = client.my_channel_id()
-    data = {
-        "fetched_at": now.isoformat(),
-        "comments": client.threads(channel_id, since=now - timedelta(days=arguments.days)),
+    return {
+        "comments": client.threads(channel_id, since=since),
         "held": [
             {**held, "held": status}
             for status in ("heldForReview", "likelySpam")
             for held in client.held(channel_id, status)
         ],
     }
-    path = channel_md.parent / "comments" / f"{now.date().isoformat()}.json"
-    data["comments"] = keep_triage(path, data["comments"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    return {"file": str(path), "comments": len(data["comments"]), "held": len(data["held"])}
 
 
 def keep_triage(path: Path, comments: list[dict]) -> list[dict]:
@@ -942,7 +1066,11 @@ def run_engage_faq(arguments) -> dict:
 def run_engage_post(arguments) -> dict:
     channel_md = single_channel(arguments.start)
     platform = load_channel_profile(channel_md)["platform"]
-    client = comments_client(channel_md) if platform == "youtube" else None
+    client = None
+    if platform == "youtube":
+        client = comments_client(channel_md)
+    if platform in SOCIAL_PLATFORMS:
+        client = social_client(channel_md)
     return post_approved(channel_md, client=client, now=utc_now())
 
 

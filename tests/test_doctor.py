@@ -400,3 +400,53 @@ def test_a_pass_still_names_the_settings_entries(tmp_path, home, monkeypatch):
 
     detail = run(channel_md)["decisions-protected"]["detail"]
     assert "not writable" in detail and "denyWrite" in detail and "Edit(" in detail
+
+
+@pytest.mark.parametrize("platform", ["bluesky", "mastodon"])
+def test_a_social_channel_needs_its_saved_sign_in(tmp_path, home, platform):
+    handle = {"bluesky": "@acme.bsky.social", "mastodon": "@acme@mastodon.social"}[platform]
+    root = tmp_path / "channels"
+    init_workspace(root)
+    add_brand(root, "acme")
+    channel_md = add_channel(
+        root, "acme", platform=platform, handle=handle, language="en", presentation="faceless"
+    )
+    credentials = home / ".config" / "channel-manager" / f"{platform}-{handle[1:]}"
+    credentials.mkdir(parents=True, mode=0o700)
+
+    missing = run(channel_md)[f"{platform}-sign-in"]
+    secret = credentials / f"{platform}.json"
+    secret.write_text('{"handle": "h", "app_password": "p", "instance": "i", "access_token": "t"}')
+    secret.chmod(0o644)
+    shared = run(channel_md)[f"{platform}-sign-in"]
+    secret.chmod(0o600)
+    checks = run(channel_md, tools=())
+
+    assert not missing["ok"] and f"channel-manager auth {platform}" in missing["fix"]
+    assert not shared["ok"] and "chmod 600" in shared["fix"]
+    assert checks[f"{platform}-sign-in"]["ok"]
+    assert "tool-ffprobe" not in checks and "tool-yutu" not in checks
+
+
+@pytest.mark.parametrize("saved", ["", "{}", '{"handle": "acme.bsky.social"}'])
+def test_an_unreadable_social_sign_in_fails(tmp_path, home, saved):
+    root = tmp_path / "channels"
+    init_workspace(root)
+    add_brand(root, "acme")
+    channel_md = add_channel(
+        root,
+        "acme",
+        platform="bluesky",
+        handle="@acme.bsky.social",
+        language="en",
+        presentation="faceless",
+    )
+    credentials = home / ".config" / "channel-manager" / "bluesky-acme.bsky.social"
+    credentials.mkdir(parents=True, mode=0o700)
+    (credentials / "bluesky.json").write_text(saved)
+    (credentials / "bluesky.json").chmod(0o600)
+
+    checks = run(channel_md, tools=())
+
+    assert not checks["bluesky-sign-in"]["ok"]
+    assert "transcript-tool" not in checks

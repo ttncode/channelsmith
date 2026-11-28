@@ -49,3 +49,12 @@ def test_first_reason_is_kept(tmp_path):
 def test_bad_channel_id_refused(tmp_path):
     with pytest.raises(ValueError, match="channel id"):
         set_brake(tmp_path, "../x", "r", now=NOW)
+
+
+@pytest.mark.parametrize(
+    "channel_id", ["bluesky-inner.bsky.social", "mastodon-inner@mastodon.social"]
+)
+def test_social_channels_have_a_brake(tmp_path, channel_id):
+    from brake import brake_path
+
+    assert brake_path(tmp_path, channel_id).name == f"{channel_id}.json"
