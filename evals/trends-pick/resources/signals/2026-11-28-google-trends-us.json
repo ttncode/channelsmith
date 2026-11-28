@@ -1,0 +1,81 @@
+{
+ "source": "google-trends",
+ "query": {
+  "region": "US"
+ },
+ "items": [
+  {
+   "title": "wake forest football",
+   "url": null,
+   "value": 5000,
+   "published": "Sat, 28 Nov 2026 06:40:00 -0800",
+   "rank": 1,
+   "share_of_top": 1.0
+  },
+  {
+   "title": "dunning kruger effect",
+   "url": null,
+   "value": 2500,
+   "published": "Sat, 28 Nov 2026 05:00:00 -0800",
+   "rank": 2,
+   "share_of_top": 0.5
+  },
+  {
+   "title": "canada–united states border",
+   "url": null,
+   "value": 1000,
+   "published": "Sat, 28 Nov 2026 07:00:00 -0800",
+   "rank": 3,
+   "share_of_top": 0.2
+  },
+  {
+   "title": "harry potter tv series",
+   "url": null,
+   "value": 1000,
+   "published": "Sat, 28 Nov 2026 06:40:00 -0800",
+   "rank": 4,
+   "share_of_top": 0.2
+  },
+  {
+   "title": "gio lopez",
+   "url": null,
+   "value": 500,
+   "published": "Sat, 28 Nov 2026 06:50:00 -0800",
+   "rank": 5,
+   "share_of_top": 0.1
+  },
+  {
+   "title": "universal studios orlando",
+   "url": null,
+   "value": 500,
+   "published": "Sat, 28 Nov 2026 06:50:00 -0800",
+   "rank": 6,
+   "share_of_top": 0.1
+  },
+  {
+   "title": "uconn football",
+   "url": null,
+   "value": 500,
+   "published": "Sat, 28 Nov 2026 06:40:00 -0800",
+   "rank": 7,
+   "share_of_top": 0.1
+  },
+  {
+   "title": "mariska hargitay",
+   "url": null,
+   "value": 200,
+   "published": "Sat, 28 Nov 2026 07:10:00 -0800",
+   "rank": 8,
+   "share_of_top": 0.04
+  },
+  {
+   "title": "rockettes",
+   "url": null,
+   "value": 200,
+   "published": "Sat, 28 Nov 2026 06:50:00 -0800",
+   "rank": 9,
+   "share_of_top": 0.04
+  }
+ ],
+ "fetched_at": "2026-11-28T15:31:33Z"
+}

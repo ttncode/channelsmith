@@ -1,0 +1,4 @@
+{"comment_id": "c1", "text": "Stroop, 1935: \"Studies of interference in serial verbal reactions\". It is short and worth a read."}
+{"comment_id": "c2", "text": "You are right, the second half was too quiet. The next videos are mixed louder."}
+{"comment_id": "c4", "text": "That 0:40 spotlight bit is my favourite part too, glad it clicked!!"}
+{"comment_id": "c11", "text": "Good catch: Gilovich, Medvec and Savitsky, 2000. Noted for next time."}

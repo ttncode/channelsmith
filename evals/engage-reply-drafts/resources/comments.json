@@ -1,0 +1,33 @@
+{
+ "comments": [
+  {
+   "comment_id": "c1",
+   "author": "Ana",
+   "text": "What study is the Stroop effect from? I want to read the original.",
+   "category": "question",
+   "action": "reply",
+   "faq": "stroop-source"
+  },
+  {
+   "comment_id": "c2",
+   "author": "Ben",
+   "text": "Good topic but the audio got really quiet in the second half.",
+   "category": "critique",
+   "action": "reply"
+  },
+  {
+   "comment_id": "c4",
+   "author": "Dev",
+   "text": "The bit about the spotlight effect at 0:40 finally made it click for me.",
+   "category": "praise-specific",
+   "action": "reply"
+  },
+  {
+   "comment_id": "c11",
+   "author": "Ivo",
+   "text": "Small correction: the spotlight effect paper is Gilovich, Medvec and Savitsky, 2000, not 1999.",
+   "category": "correction",
+   "action": "reply"
+  }
+ ]
+}
