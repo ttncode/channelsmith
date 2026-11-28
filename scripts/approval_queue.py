@@ -3,6 +3,8 @@
 Named `approval_queue` because `queue` is a standard-library module.
 """
 
+import hashlib
+import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,7 +12,7 @@ from pathlib import Path
 import yaml
 from snapshot import format_instant
 
-KINDS = ("decision", "publish", "reply", "faq", "moderation")
+KINDS = ("decision", "publish", "reply", "faq", "moderation", "manage")
 VERDICTS = {"approve": "approved", "reject": "rejected"}
 OUTCOMES = ("published", "packaged", "inboxed", "failed")
 SLUG_MAX_LENGTH = 60
@@ -156,9 +158,18 @@ def decide(
         answer=answer.strip(),
         confirmed_by=confirmed_by,
         decided_at=format_instant(now),
+        payload_sha256=payload_digest(item.get("payload")),
     )
     write_item(item_path, item)
     return item
+
+
+def payload_digest(payload: object) -> str | None:
+    """A hash of the payload the owner decided on, so a later change to the file is seen."""
+    if payload is None:
+        return None
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def set_outcome(item_path: Path, outcome: str, *, details: dict, now: datetime) -> dict:

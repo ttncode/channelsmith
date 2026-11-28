@@ -23,6 +23,7 @@ import doctor
 import ideas
 import publish
 import yaml
+import youtube_manage
 from analyze import IDEA_ID, pull_week, write_dropoffs
 from auth import mcp_config, record_auth, youtube_auth_argv
 from autopilot import early_passes_due, record_pass
@@ -135,6 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_publish_commands(commands)
     add_analyze_commands(commands)
     add_engage_commands(commands)
+    add_manage_commands(commands)
     add_autopilot_commands(commands)
     return parser
 
@@ -167,6 +169,14 @@ def add_engage_commands(commands) -> None:
     done = command(engaging, "pass-done", run_engage_pass_done)
     done.add_argument("video_id")
     done.add_argument("name", choices=("early-45", "early-4h"))
+
+
+def add_manage_commands(commands) -> None:
+    managing = commands.add_parser("manage").add_subparsers(required=True)
+    command(managing, "queue", run_manage_queue).add_argument(
+        "--file", type=Path, required=True, help="YAML: the action and its fields"
+    )
+    command(managing, "apply", run_manage_apply)
 
 
 def add_autopilot_commands(commands) -> None:
@@ -286,7 +296,9 @@ def add_trend_score_command(commands) -> None:
 def add_queue_commands(commands) -> None:
     queue = commands.add_parser("queue").add_subparsers(required=True)
     add = command(queue, "add", run_queue_add)
-    add.add_argument("--kind", choices=approval_queue.KINDS, required=True)
+    # A manage item runs its payload, so only `manage queue` may make one.
+    hand_made = [kind for kind in approval_queue.KINDS if kind != youtube_manage.KIND]
+    add.add_argument("--kind", choices=hand_made, required=True)
     add.add_argument("--title", required=True)
     add.add_argument("--body-file", type=Path, required=True)
     add.add_argument("--option", action="append", default=[])
@@ -943,6 +955,15 @@ def run_engage_pass_done(arguments) -> dict:
         single_channel(arguments.start).parent, arguments.video_id, arguments.name, now=utc_now()
     )
     return {"recorded": arguments.name}
+
+
+def run_manage_queue(arguments) -> dict:
+    action = yaml.safe_load(arguments.file.read_text(encoding="utf-8"))
+    return {"path": str(youtube_manage.queue_action(single_channel(arguments.start), action))}
+
+
+def run_manage_apply(arguments) -> dict:
+    return youtube_manage.apply_approved(single_channel(arguments.start), now=utc_now())
 
 
 def run_consent_faq(arguments) -> dict:

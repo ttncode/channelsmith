@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
-from approval_queue import add_item, decide, edit_item, list_pending
+from approval_queue import add_item, decide, edit_item, list_pending, payload_digest
 
 NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
 
@@ -174,3 +174,15 @@ def test_unknown_outcome_refused(tmp_path):
 
     with pytest.raises(ValueError, match="outcome"):
         set_outcome(path, "viral", details={}, now=NOW)
+
+
+def test_decision_records_a_digest_of_the_payload_it_covered(tmp_path):
+    with_payload = add_item(tmp_path, kind="publish", title="P", body="", payload={"idea_id": "x"})
+    without = add_item(tmp_path, kind="decision", title="D", body="b")
+
+    approved = decide(with_payload, "approve", answer="y", confirmed_by="terminal", now=NOW)
+    plain = decide(without, "approve", answer="y", confirmed_by="terminal", now=NOW)
+
+    assert approved["payload_sha256"] == payload_digest({"idea_id": "x"})
+    assert approved["payload_sha256"] != payload_digest({"idea_id": "y"})
+    assert plain["payload_sha256"] is None

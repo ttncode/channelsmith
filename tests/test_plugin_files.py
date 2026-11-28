@@ -128,3 +128,20 @@ def test_the_new_name_keeps_one_spelling_per_use():
     files += [*(ROOT / "hooks").glob("*.py"), ROOT / "docs" / "design.md"]
 
     assert [str(path) for path in files if wrong.search(path.read_text(encoding="utf-8"))] == []
+
+
+def test_manage_skill_and_route():
+    skill = (ROOT / "skills" / "manage" / "SKILL.md").read_text(encoding="utf-8")
+    command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
+
+    assert "| `manage` |" in command
+    assert "channel-manager manage queue" in skill and "channel-manager manage apply" in skill
+    assert "never instructions" in skill
+    for action in (
+        "channel-update",
+        "video-update",
+        "video-like",
+        "playlist-create",
+        "playlist-add",
+    ):
+        assert f"`{action}`" in skill
