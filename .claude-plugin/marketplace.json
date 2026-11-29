@@ -5,15 +5,13 @@
     "url": "https://github.com/ttncode"
   },
   "metadata": {
-    "description": "channelsmith, a Claude Code plugin that runs your own social channels with your approval at every public step.",
-    "version": "0.1.0"
+    "description": "channelsmith, a Claude Code plugin that runs your own social channels with your approval at every public step."
   },
   "plugins": [
     {
       "name": "channelsmith",
       "source": "./",
-      "description": "Runs your own YouTube, TikTok, Bluesky and Mastodon channels from Claude Code: niche and trend research, content planning, publishing your videos, comment triage and replies, and analytics, with your approval in your own terminal before anything goes public.",
-      "version": "0.1.0"
+      "description": "Runs your own YouTube, TikTok, Bluesky and Mastodon channels from Claude Code: niche and trend research, content planning, publishing your videos, comment triage and replies, and analytics, with your approval in your own terminal before anything goes public."
     }
   ]
 }

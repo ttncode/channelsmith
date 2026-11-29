@@ -1,0 +1,33 @@
+# Required check: no path filter, so it always reports (anthropics/claude-plugins-official).
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  validate:
+    if: github.repository == 'ttncode/channelsmith'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: |
+          for attempt in 1 2 3; do
+            npm install -g @anthropic-ai/claude-code@latest && claude --version && exit 0
+            sleep $((attempt * 10))
+          done
+          echo "::error::Claude Code did not install after 3 attempts"
+          exit 1
+      - run: bash scripts/bump-version.sh --check
+      - run: claude plugin validate . --strict

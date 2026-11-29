@@ -1,0 +1,31 @@
+# Tag v1.2.3 -> GitHub release with that version's CHANGELOG.md section.
+# Users already have the version once plugin.json reached main; this release is the record.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions: {}
+
+jobs:
+  release:
+    if: github.repository == 'ttncode/channelsmith'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/bump-version.sh --check "$GITHUB_REF_NAME"
+      - name: Publish the release
+        run: |
+          {
+            bash scripts/changelog-section.sh "$GITHUB_REF_NAME"
+            printf '\n## Update\n\nIn Claude Code: `/plugin marketplace update channelsmith`, then `/reload-plugins`.\n'
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "channelsmith $GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)

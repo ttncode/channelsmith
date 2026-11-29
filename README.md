@@ -1,5 +1,7 @@
 # channelsmith
 
+![Release](https://img.shields.io/github/v/release/ttncode/channelsmith)
+
 A Claude Code plugin that runs your own channels on YouTube, TikTok, Bluesky and Mastodon. It researches niches and trends, plans content, publishes the videos you make, triages comments and drafts replies, and reads your analytics. Nothing goes public until you approve it in your own terminal.
 
 It does not make videos. You bring the finished `video.mp4`; channelsmith handles everything around it.
@@ -29,10 +31,50 @@ It does not make videos. You bring the finished `video.mp4`; channelsmith handle
 
 You need Claude Code, [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer. For YouTube publishing you also need [yutu](https://github.com/eat-pray-ai/yutu), and `ffprobe` (part of FFmpeg).
 
+In Claude Code 2.1.275 or later:
+
+```
+/plugin install channelsmith --marketplace ttncode/channelsmith
+```
+
+Older versions, in two steps:
+
 ```
 /plugin marketplace add ttncode/channelsmith
 /plugin install channelsmith@channelsmith
 ```
+
+Then run `/reload-plugins`, or start a new session.
+
+## Update
+
+Claude Code does not update plugins from this marketplace on its own until you turn it on: `/plugin` → **Marketplaces** → select `channelsmith` → turn on auto-update.
+
+To update now:
+
+```
+/plugin marketplace update channelsmith
+/reload-plugins
+```
+
+From a terminal: `claude plugin update channelsmith@channelsmith`. Check the installed version with `claude plugin list`.
+
+## Uninstall
+
+```
+/plugin uninstall channelsmith@channelsmith
+/plugin marketplace remove channelsmith
+```
+
+Your data stays where channelsmith wrote it. Remove it by hand if you want it gone:
+
+- `.channelsmith/` in each workspace: the queue, the brake and fetched data.
+- `~/.config/channelsmith/`: sign-ins and decision records.
+- If autopilot was on, run `channelsmith autopilot off` first, or remove its block with `crontab -e`.
+
+## Support
+
+[Report a bug](https://github.com/ttncode/channelsmith/issues/new?template=bug_report.yml) · [Security policy](SECURITY.md)
 
 ## First run
 

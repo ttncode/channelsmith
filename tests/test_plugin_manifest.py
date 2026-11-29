@@ -34,16 +34,48 @@ def test_the_marketplace_lists_the_plugin_from_its_own_repo():
     assert plugin["name"] == "channelsmith"
     assert plugin["source"] == "./"
     assert marketplace["owner"]["name"] == manifest["author"]["name"]
-    assert plugin["version"] == marketplace["metadata"]["version"] == manifest["version"]
+    assert "version" not in plugin and "version" not in marketplace.get("metadata", {})
     assert plugin["description"] == manifest["description"]
 
 
 def test_the_trend_feeds_see_the_release_version():
-    from trend_sources import USER_AGENT
+    import trend_sources
 
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
 
-    assert USER_AGENT.startswith(f"channelsmith/{manifest['version']} ")
+    assert trend_sources.USER_AGENT.startswith(f"channelsmith/{manifest['version']} ")
+    assert 'USER_AGENT = "' not in (ROOT / "scripts" / "trend_sources.py").read_text()
+
+
+def test_one_file_lists_every_copy_of_the_version():
+    bump = json.loads((ROOT / ".version-bump.json").read_text())
+
+    assert {entry["path"] for entry in bump["files"]} == {
+        ".claude-plugin/plugin.json",
+        "pyproject.toml",
+    }
+    result = subprocess.run(
+        ["bash", "scripts/bump-version.sh", "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_the_changelog_has_notes_for_the_current_version():
+    manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
+    result = subprocess.run(
+        ["bash", "scripts/changelog-section.sh", manifest["version"]],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "### Added" in result.stdout
 
 
 def listed_files():
