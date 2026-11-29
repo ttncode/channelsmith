@@ -5,10 +5,10 @@ description: Package the owner's finished video for publishing — YouTube title
 
 # Package
 
-Every `channel-manager …` line means:
+Every `channelsmith …` line means:
 
 ```
-uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/channel_manager.py" …
+uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/channelsmith.py" …
 ```
 
 The owner's video is `videos/<idea-id>/video.mp4`; ask what it covers when the idea's outline does not say. Write `videos/<idea-id>/package.md` for the owner to read, and `videos/<idea-id>/package.yaml`, which `publish` reads and checks:

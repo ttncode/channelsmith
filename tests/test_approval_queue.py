@@ -286,7 +286,7 @@ def test_records_follow_the_accounts_home_not_the_home_variable(tmp_path, monkey
 
     assert (
         decisions_dir("youtube-acme")
-        == real / ".config" / "channel-manager" / "decisions" / "youtube-acme"
+        == real / ".config" / "channelsmith" / "decisions" / "youtube-acme"
     )
 
 

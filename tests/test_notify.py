@@ -31,7 +31,7 @@ def test_ntfy_digest(tmp_path):
     _, url, headers, body = fake.calls[0]
     assert url == "https://ntfy.sh/acme-secret-topic"
     assert body.decode() == "2 replies wait\nQC failed"
-    assert headers["Title"] == "channel-manager youtube-acme"
+    assert headers["Title"] == "channelsmith youtube-acme"
 
 
 def test_slack_digest(tmp_path):
@@ -42,7 +42,7 @@ def test_slack_digest(tmp_path):
 
     send_digest(profile("slack"), tmp_path, ["batch ready"], http=fake)
 
-    assert json.loads(fake.calls[0][3]) == {"text": "channel-manager youtube-acme\nbatch ready"}
+    assert json.loads(fake.calls[0][3]) == {"text": "channelsmith youtube-acme\nbatch ready"}
 
 
 def test_nothing_to_say_or_off_sends_nothing(tmp_path):

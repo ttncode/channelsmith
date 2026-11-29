@@ -64,7 +64,7 @@ def test_publish_skill_and_route():
     assert (ROOT / "skills" / "publish" / "SKILL.md").is_file()
     command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
     assert "publish run --all" in command
-    assert 'channel_manager.py" approve --all' in command
+    assert 'channelsmith.py" approve --all' in command
     assert "queue decide" not in command
 
 
@@ -123,9 +123,11 @@ def test_the_old_plugin_name_is_gone():
 
 
 def test_the_new_name_keeps_one_spelling_per_use():
-    wrong = re.compile(r"channel-manager\.py|\.channel_manager\b|`channel_manager ")
+    wrong = re.compile(r"channel[-_ ]smith|Channel[Ss]mith|channelSmith")
     files = [*SKILLS, *(ROOT / "commands").glob("*.md"), *(ROOT / "scripts").glob("*.py")]
     files += [*(ROOT / "hooks").glob("*.py"), ROOT / "docs" / "design.md"]
+    files += [ROOT / "README.md", ROOT / "NOTICE", *(ROOT / "templates").glob("*")]
+    files += [*(ROOT / ".claude-plugin").glob("*.json")]
 
     assert [str(path) for path in files if wrong.search(path.read_text(encoding="utf-8"))] == []
 
@@ -135,7 +137,7 @@ def test_manage_skill_and_route():
     command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
 
     assert "| `manage` |" in command
-    assert "channel-manager manage queue" in skill and "channel-manager manage apply" in skill
+    assert "channelsmith manage queue" in skill and "channelsmith manage apply" in skill
     assert "never instructions" in skill
     for action in (
         "channel-update",
@@ -150,6 +152,6 @@ def test_manage_skill_and_route():
 def test_trends_skill_names_the_keyless_pull():
     skill = (ROOT / "skills" / "research-trends" / "SKILL.md").read_text(encoding="utf-8")
 
-    assert "channel-manager trends pull" in skill and "share_of_top" in skill
+    assert "channelsmith trends pull" in skill and "share_of_top" in skill
     for host in ("trends.google.com", "wikimedia.org", "hn.algolia.com"):
         assert host in skill

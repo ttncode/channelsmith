@@ -69,7 +69,7 @@ def checklist(idea_id: str, package: dict) -> str:
         lines.append("- [ ] Turn on the AI-generated content label.")
     lines += [
         f'- [ ] Read the notice: "{MUSIC_CONSENT}".',
-        f"- [ ] After posting: `channel-manager publish record {idea_id} --url <post url> --video-id <id>`.",
+        f"- [ ] After posting: `channelsmith publish record {idea_id} --url <post url> --video-id <id>`.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -108,15 +108,11 @@ class TikTokClient:
 
     def access_token(self) -> str:
         """A valid access token, refreshed (and the new refresh token stored) when expired."""
-        token = read_json(
-            self.credentials_dir / TOKEN_FILE, "run `channel-manager auth tiktok` first"
-        )
+        token = read_json(self.credentials_dir / TOKEN_FILE, "run `channelsmith auth tiktok` first")
         if datetime.fromisoformat(token["expires_at"]) > self.now() + REFRESH_MARGIN:
             return token["access_token"]
         if datetime.fromisoformat(token["refresh_expires_at"]) <= self.now():
-            raise ProviderError(
-                "the TikTok refresh token expired: run `channel-manager auth tiktok`"
-            )
+            raise ProviderError("the TikTok refresh token expired: run `channelsmith auth tiktok`")
         app = read_json(
             self.credentials_dir / APP_FILE, f"write {APP_FILE} with client_key and client_secret"
         )

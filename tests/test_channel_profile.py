@@ -21,7 +21,7 @@ CHANNEL = {
     "language": "en",
     "presentation": "faceless",
     "account": {"brand_account": True},
-    "credentials": "~/.config/channel-manager/youtube-acme/",
+    "credentials": "~/.config/channelsmith/youtube-acme/",
 }
 
 
@@ -33,8 +33,8 @@ def write_markdown(path: Path, front_matter: dict, body: str = "") -> None:
 def write_channel(
     root: Path, brand: dict, channel: dict, channel_dir: str = "youtube-acme"
 ) -> Path:
-    (root / ".channel-manager").mkdir(parents=True, exist_ok=True)
-    (root / ".channel-manager" / "config.yaml").write_text("default_channel: null\n")
+    (root / ".channelsmith").mkdir(parents=True, exist_ok=True)
+    (root / ".channelsmith" / "config.yaml").write_text("default_channel: null\n")
     write_markdown(root / "brands" / "acme" / "brand.md", brand)
     channel_md = root / "brands" / "acme" / "channels" / channel_dir / "channel.md"
     write_markdown(channel_md, channel)
@@ -105,7 +105,7 @@ def test_second_dashes_line_in_body_ignored(tmp_path):
 def test_tilde_credentials_valid(tmp_path):
     profile = load_channel_profile(write_channel(tmp_path, BRAND, CHANNEL))
 
-    assert profile["credentials"] == "~/.config/channel-manager/youtube-acme/"
+    assert profile["credentials"] == "~/.config/channelsmith/youtube-acme/"
 
 
 @pytest.mark.parametrize(
@@ -242,7 +242,7 @@ def social_channel(platform, handle):
         "id": channel_id,
         "platform": platform,
         "handle": handle,
-        "credentials": f"~/.config/channel-manager/{channel_id}/",
+        "credentials": f"~/.config/channelsmith/{channel_id}/",
     }
     return channel, channel_id
 

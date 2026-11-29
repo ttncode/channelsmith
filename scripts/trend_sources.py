@@ -22,7 +22,7 @@ from providers import ProviderError
 
 Fetch = Callable[[str], bytes]
 SOURCES = ("google-trends", "wikipedia", "hacker-news")
-USER_AGENT = "channel-manager/0.0.1 (trend research)"
+USER_AGENT = "channelsmith/0.1.0 (trend research)"
 TIMEOUT_SECONDS = 30
 MAX_BYTES = 5_000_000
 ITEMS_KEPT = 25

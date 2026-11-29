@@ -1,4 +1,6 @@
-channel-manager includes third-party material:
+channelsmith — Copyright (c) 2026 ttncode, MIT License (LICENSE).
+
+channelsmith includes third-party material:
 
 - scripts/vendor/tt_humanizer.py — the scrub lists of tt-humanizer from
   https://github.com/sergebulaev/tiktok-skills (skills/tt-humanizer/references/scrub-rules.md),

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 DAILY_UNITS = 10_000
 SEARCH_CALLS_PER_DAY = 100
 QUOTA_TIMEZONE = ZoneInfo("America/Los_Angeles")
-QUOTA_DIR = Path(".channel-manager") / "quota"
+QUOTA_DIR = Path(".channelsmith") / "quota"
 
 
 def quota_day(now: datetime) -> date:

@@ -1,14 +1,14 @@
 ---
 name: channel-profile
-description: Create, edit and validate a channel-manager brand.md and channel.md — the profile every other channel-manager skill reads first (language, presentation, formats, regions, voice, providers, credentials). Use when setting up a brand or channel, changing a channel setting, or when another skill reports an invalid profile.
+description: Create, edit and validate a channelsmith brand.md and channel.md — the profile every other channelsmith skill reads first (language, presentation, formats, regions, voice, providers, credentials). Use when setting up a brand or channel, changing a channel setting, or when another skill reports an invalid profile.
 ---
 
 # Channel profile
 
-Every `channel-manager …` line means:
+Every `channelsmith …` line means:
 
 ```
-uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/channel_manager.py" …
+uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/channelsmith.py" …
 ```
 
 ## Where things live
@@ -22,12 +22,12 @@ uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/s
 
 ## Steps
 
-1. Read the current profile: `channel-manager profile`. On exit 2, its `error` lists every field that is wrong.
+1. Read the current profile: `channelsmith profile`. On exit 2, its `error` lists every field that is wrong.
 2. Make a change by editing the front matter of `channel.md` (one channel) or `brand.md` (every channel of the brand). Keep YAML comments.
-3. Validate again with `channel-manager profile` and show the owner the fields that changed.
+3. Validate again with `channelsmith profile` and show the owner the fields that changed.
 
 ## Rules
 
-- Never write a secret into `brand.md`, `channel.md` or anywhere in the workspace. Tokens and API keys live in the `credentials` directory (`~/.config/channel-manager/<channel-id>/`), which must stay outside the workspace.
+- Never write a secret into `brand.md`, `channel.md` or anywhere in the workspace. Tokens and API keys live in the `credentials` directory (`~/.config/channelsmith/<channel-id>/`), which must stay outside the workspace.
 - `id` must equal the channel directory name, `<platform>-<handle without @>`. Renaming a handle means renaming the directory too.
 - Turning on `auto_approve.replies: [faq]` needs the owner's explicit words, and the date they said it goes in the body of `channel.md` (design §5.2).

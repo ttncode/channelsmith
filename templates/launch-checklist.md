@@ -4,7 +4,7 @@ phase: P0
 
 # Launch checklist
 
-The owner ticks these. channel-manager never creates an account or signs in for you.
+The owner ticks these. channelsmith never creates an account or signs in for you.
 
 ## P2 — YouTube
 

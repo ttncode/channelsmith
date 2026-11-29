@@ -6,12 +6,12 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import channel_manager
+import channelsmith
 import doctor
 import publish
 import pytest
 import yaml
-from channel_manager import main
+from channelsmith import main
 from terminal_approval import owner_decides
 from test_yt_official import FakeYouTube
 
@@ -132,7 +132,7 @@ def test_queue_add_list_decide(workspace, capsys, tmp_path, monkeypatch):
     run(capsys, "queue", "list", "--all", "--start", str(workspace))
     assert [item["title"] for item in output(capsys)["items"]] == ["Niche"]
 
-    monkeypatch.setattr(channel_manager, "open_terminal", lambda: OwnerTerminal("choose 2"))
+    monkeypatch.setattr(channelsmith, "open_terminal", lambda: OwnerTerminal("choose 2"))
 
     assert run(capsys, "approve", "--all", "--start", str(workspace)) == 0
     assert output(capsys)["results"] == [{"path": path, "status": "approved", "choice": 2}]
@@ -231,7 +231,7 @@ def test_outside_workspace_exit_2(tmp_path, capsys):
 
 def test_doctor_runs_with_fakes(workspace, capsys, monkeypatch):
     monkeypatch.setattr(doctor, "reach_url", lambda url: True)
-    monkeypatch.setattr(channel_manager.shutil, "which", lambda tool: "/usr/bin/" + tool)
+    monkeypatch.setattr(channelsmith.shutil, "which", lambda tool: "/usr/bin/" + tool)
 
     assert run(capsys, "doctor", "--start", str(channel_dir(workspace))) == 0
     checks = output(capsys)["channels"][0]["checks"]
@@ -243,7 +243,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def fake_reader(monkeypatch, tmp_path, fake):
     reader = YouTubeReader("k", tmp_path / "channels", fetch=fake)
-    monkeypatch.setattr(channel_manager, "youtube_reader", lambda channel_md: reader)
+    monkeypatch.setattr(channelsmith, "youtube_reader", lambda channel_md: reader)
     return fake
 
 
@@ -257,7 +257,7 @@ def test_script_runs_as_a_subprocess(tmp_path):
     result = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "scripts" / "channel_manager.py"),
+            str(ROOT / "scripts" / "channelsmith.py"),
             "trend-score",
             "--velocity",
             "1",
@@ -652,7 +652,7 @@ def test_publish_queue_batch_run(workspace, capsys, monkeypatch):
     item = output(capsys)["path"]
     run(capsys, "publish", "batch", "--week", "2026-W49", "--start", start)
     batch = output(capsys)["path"]
-    monkeypatch.setattr(channel_manager, "open_terminal", lambda: OwnerTerminal("y"))
+    monkeypatch.setattr(channelsmith, "open_terminal", lambda: OwnerTerminal("y"))
     run(capsys, "approve", "--start", start)
     assert output(capsys)["results"][0]["path"] == batch
 
@@ -711,7 +711,7 @@ def test_auth_youtube_runs_yutu_interactively_and_records(workspace, capsys, mon
         seen["argv"], seen["kwargs"] = argv, kwargs
         return subprocess.CompletedProcess(argv, 0)
 
-    monkeypatch.setattr(channel_manager.subprocess, "run", fake_run)
+    monkeypatch.setattr(channelsmith.subprocess, "run", fake_run)
 
     assert run(capsys, "auth", "youtube", "--start", str(channel_dir(workspace))) == 0
     assert seen["argv"][:2] == ["yutu", "auth"]
@@ -752,13 +752,13 @@ def test_auth_youtube_failure_records_nothing(workspace, capsys, monkeypatch):
     from auth import last_auth
 
     monkeypatch.setattr(
-        channel_manager.subprocess,
+        channelsmith.subprocess,
         "run",
         lambda argv, **kwargs: subprocess.CompletedProcess(argv, 1),
     )
 
     assert run(capsys, "auth", "youtube", "--start", str(channel_dir(workspace))) == 2
-    credentials = workspace.parent / "home" / ".config" / "channel-manager" / "youtube-acme"
+    credentials = workspace.parent / "home" / ".config" / "channelsmith" / "youtube-acme"
     assert last_auth(credentials, "youtube") is None
 
 
@@ -769,7 +769,7 @@ def test_auth_youtube_uses_the_channel_env(workspace, capsys, monkeypatch):
         seen.update(kwargs)
         return subprocess.CompletedProcess(argv, 0)
 
-    monkeypatch.setattr(channel_manager.subprocess, "run", fake_run)
+    monkeypatch.setattr(channelsmith.subprocess, "run", fake_run)
 
     run(capsys, "auth", "youtube", "--start", str(channel_dir(workspace)))
 
@@ -865,8 +865,8 @@ def test_pull_writes_the_week_and_due_curves_once(workspace, capsys, monkeypatch
     publish_video(channel, "2026-11-03-short", SHORT, "2026-11-04T15:00:00Z", "short")
     publish_video(channel, "2026-11-24-new", "vidnew00001", "2026-11-24T15:00:00Z", "long")
     fake = FakeAnalytics()
-    monkeypatch.setattr(channel_manager, "analytics_client", lambda channel_md: fake)
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "analytics_client", lambda channel_md: fake)
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
 
     assert run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel)) == 0
     result = output(capsys)
@@ -886,9 +886,7 @@ def test_pull_writes_the_week_and_due_curves_once(workspace, capsys, monkeypatch
 
 def test_pull_on_tiktok_points_to_the_export(workspace, capsys, monkeypatch):
     channel = channel_dir(workspace)
-    monkeypatch.setattr(
-        channel_manager, "load_channel_profile", lambda path: {"platform": "tiktok"}
-    )
+    monkeypatch.setattr(channelsmith, "load_channel_profile", lambda path: {"platform": "tiktok"})
 
     assert run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel)) == 2
     assert "tiktok-export" in output(capsys)["error"]
@@ -941,8 +939,8 @@ def test_review_writes_the_numbers(workspace, capsys):
 def test_bad_video_id_in_a_record_is_skipped(workspace, capsys, monkeypatch):
     channel = channel_dir(workspace)
     publish_video(channel, "2026-11-01-old", "../../etc", "2026-11-02T15:00:00Z", "long")
-    monkeypatch.setattr(channel_manager, "analytics_client", lambda channel_md: FakeAnalytics())
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "analytics_client", lambda channel_md: FakeAnalytics())
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
 
     run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel))
 
@@ -1025,8 +1023,8 @@ def test_empty_curve_is_not_cached(workspace, capsys, monkeypatch):
     publish_video(channel, "2026-11-01-old", LONG, "2026-11-02T15:00:00Z", "long")
     fake = FakeAnalytics()
     fake.retention_curve = lambda video_id: fake.curves.append(video_id) or []
-    monkeypatch.setattr(channel_manager, "analytics_client", lambda channel_md: fake)
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "analytics_client", lambda channel_md: fake)
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
 
     run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel))
     assert {"video_id": LONG, "reason": "no retention data yet"} in output(capsys)["skipped"]
@@ -1043,8 +1041,8 @@ def test_record_without_idea_is_skipped(workspace, capsys, monkeypatch):
         "platform: youtube\nstatus: published\nvideo_id: vidlong0001\ngo_live_at: 2026-11-02T15:00:00Z\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(channel_manager, "analytics_client", lambda channel_md: FakeAnalytics())
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "analytics_client", lambda channel_md: FakeAnalytics())
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
 
     assert run(capsys, "analyze", "pull", "--week", "2026-W47", "--start", str(channel)) == 0
     assert output(capsys)["skipped"] == [
@@ -1054,8 +1052,8 @@ def test_record_without_idea_is_skipped(workspace, capsys, monkeypatch):
 
 def test_default_week_is_last_iso_week(workspace, capsys, monkeypatch):
     channel = channel_dir(workspace)
-    monkeypatch.setattr(channel_manager, "analytics_client", lambda channel_md: FakeAnalytics())
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2027, 1, 4, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "analytics_client", lambda channel_md: FakeAnalytics())
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2027, 1, 4, 9, tzinfo=UTC))
 
     run(capsys, "analyze", "pull", "--start", str(channel))
 
@@ -1063,9 +1061,7 @@ def test_default_week_is_last_iso_week(workspace, capsys, monkeypatch):
 
 
 def test_dropoffs_on_tiktok_points_to_studio(workspace, capsys, monkeypatch):
-    monkeypatch.setattr(
-        channel_manager, "load_channel_profile", lambda path: {"platform": "tiktok"}
-    )
+    monkeypatch.setattr(channelsmith, "load_channel_profile", lambda path: {"platform": "tiktok"})
 
     assert (
         run(
@@ -1120,8 +1116,8 @@ def test_engage_fetch_select_queue_post(workspace, capsys, monkeypatch):
 
     channel = channel_dir(workspace)
     fake = FakeComments()
-    monkeypatch.setattr(channel_manager, "comments_client", lambda channel_md: fake)
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "comments_client", lambda channel_md: fake)
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
     start = ["--start", str(channel)]
 
     run(capsys, "engage", "fetch", *start)
@@ -1163,7 +1159,7 @@ def test_engage_fetch_select_queue_post(workspace, capsys, monkeypatch):
 
 def test_engage_due_exit_code(workspace, capsys, monkeypatch):
     channel = channel_dir(workspace)
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
 
     assert run(capsys, "engage", "due", "--exit-code", "--start", str(workspace)) == 2
     capsys.readouterr()
@@ -1207,7 +1203,7 @@ def test_autopilot_on_and_off(workspace, capsys, monkeypatch):
         stored["text"] = input
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    monkeypatch.setattr(channel_manager, "crontab_runner", crontab)
+    monkeypatch.setattr(channelsmith, "crontab_runner", crontab)
 
     assert run(capsys, "autopilot", "on", "--start", str(workspace)) == 0
     assert autopilot.MARK_BEGIN in stored["text"]
@@ -1217,12 +1213,12 @@ def test_autopilot_on_and_off(workspace, capsys, monkeypatch):
 
 def test_notify_with_notify_none(workspace, capsys, monkeypatch):
     monkeypatch.setattr(
-        channel_manager,
+        channelsmith,
         "load_channel_profile",
         lambda path: {
             "id": "youtube-acme",
             "notify": "none",
-            "credentials": "~/.config/channel-manager/youtube-acme/",
+            "credentials": "~/.config/channelsmith/youtube-acme/",
         },
     )
 
@@ -1249,8 +1245,8 @@ def test_quota_error_under_autopilot_sets_the_brake(workspace, capsys, monkeypat
     def spent(channel_md):
         raise ProviderError("YouTube Data API quota spent for today")
 
-    monkeypatch.setenv("CHANNEL_MANAGER_AUTOPILOT", "1")
-    monkeypatch.setattr(channel_manager, "comments_client", spent)
+    monkeypatch.setenv("CHANNELSMITH_AUTOPILOT", "1")
+    monkeypatch.setattr(channelsmith, "comments_client", spent)
 
     assert run(capsys, "engage", "fetch", "--start", str(channel_dir(workspace))) == 2
     assert "quota" in brake_status(workspace, "youtube-acme")["reason"]
@@ -1264,8 +1260,8 @@ def test_the_same_error_by_hand_sets_no_brake(workspace, capsys, monkeypatch):
     def spent(channel_md):
         raise ProviderError("quota spent")
 
-    monkeypatch.delenv("CHANNEL_MANAGER_AUTOPILOT", raising=False)
-    monkeypatch.setattr(channel_manager, "comments_client", spent)
+    monkeypatch.delenv("CHANNELSMITH_AUTOPILOT", raising=False)
+    monkeypatch.setattr(channelsmith, "comments_client", spent)
 
     run(capsys, "engage", "fetch", "--start", str(channel_dir(workspace)))
     assert brake_status(workspace, "youtube-acme") is None
@@ -1273,7 +1269,7 @@ def test_the_same_error_by_hand_sets_no_brake(workspace, capsys, monkeypatch):
 
 def test_due_claim_runs_each_pass_once(workspace, capsys, monkeypatch):
     channel = channel_dir(workspace)
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
     publish_video(channel, "2026-11-25-v", LONG, "2026-11-25T08:10:00Z", "long")
 
     assert run(capsys, "engage", "due", "--exit-code", "--claim", "--start", str(workspace)) == 0
@@ -1288,8 +1284,8 @@ def test_consent_revoke(workspace, capsys):
 
 def test_second_fetch_keeps_the_triage(workspace, capsys, monkeypatch):
     channel = channel_dir(workspace)
-    monkeypatch.setattr(channel_manager, "comments_client", lambda channel_md: FakeComments())
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "comments_client", lambda channel_md: FakeComments())
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
     run(capsys, "engage", "fetch", "--start", str(channel))
     path = Path(output(capsys)["file"])
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -1330,8 +1326,8 @@ def test_pull_skips_a_record_without_a_usable_length(workspace, capsys, monkeypa
     record.write_text(
         record.read_text(encoding="utf-8").replace("duration_s: 1000.0\n", line), encoding="utf-8"
     )
-    monkeypatch.setattr(channel_manager, "analytics_client", lambda channel_md: FakeAnalytics())
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 30, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "analytics_client", lambda channel_md: FakeAnalytics())
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 30, tzinfo=UTC))
 
     assert run(capsys, "analyze", "pull", "--week", "2026-W48", "--start", str(channel)) == 0
 
@@ -1408,7 +1404,7 @@ def test_engage_moderate_runs_every_approved_moderation_item(workspace, capsys, 
 
     channel = channel_dir(workspace)
     fake = Moderating()
-    monkeypatch.setattr(channel_manager, "comments_client", lambda channel_md: fake)
+    monkeypatch.setattr(channelsmith, "comments_client", lambda channel_md: fake)
     item = queue_moderation(
         channel / "channel.md",
         [{"comment_id": "h1", "text": "buy now", "status": "rejected"}],
@@ -1484,8 +1480,8 @@ def social_workspace(tmp_path, capsys, platform):
 
 def owner_types_secret(monkeypatch, secret, typed="mastodon.social"):
     """The owner's terminal answers with `typed`; the secret itself comes from getpass."""
-    monkeypatch.setattr(channel_manager, "open_terminal", lambda: OwnerTerminal(typed))
-    monkeypatch.setattr(channel_manager.getpass, "getpass", lambda prompt: secret)
+    monkeypatch.setattr(channelsmith, "open_terminal", lambda: OwnerTerminal(typed))
+    monkeypatch.setattr(channelsmith.getpass, "getpass", lambda prompt: secret)
 
 
 def saved_secret(channel, name):
@@ -1504,7 +1500,7 @@ def test_auth_bluesky_saves_the_app_password_privately(tmp_path, capsys, monkeyp
         seen["sign_in"] = (handle, password)
         return {"did": "did:plc:me", "handle": "inner.bsky.social"}
 
-    monkeypatch.setattr(channel_manager, "bluesky_sign_in", sign_in)
+    monkeypatch.setattr(channelsmith, "bluesky_sign_in", sign_in)
 
     assert run(capsys, "auth", "bluesky", "--start", str(channel)) == 0
     shown = capsys.readouterr().out
@@ -1521,7 +1517,7 @@ def test_auth_bluesky_for_another_account_saves_nothing(tmp_path, capsys, monkey
     channel = social_workspace(tmp_path, capsys, "bluesky")
     owner_types_secret(monkeypatch, "app-pass")
     monkeypatch.setattr(
-        channel_manager,
+        channelsmith,
         "bluesky_sign_in",
         lambda handle, password: {"did": "x", "handle": "other.bsky.social"},
     )
@@ -1541,7 +1537,7 @@ def test_auth_mastodon_saves_the_token_privately(tmp_path, capsys, monkeypatch):
         seen["verify"] = (instance, token)
         return {"id": "1", "acct": "inner"}
 
-    monkeypatch.setattr(channel_manager, "mastodon_verify", verify)
+    monkeypatch.setattr(channelsmith, "mastodon_verify", verify)
 
     assert run(capsys, "auth", "mastodon", "--start", str(channel)) == 0
     shown = capsys.readouterr().out
@@ -1557,7 +1553,7 @@ def test_auth_mastodon_for_another_account_saves_nothing(tmp_path, capsys, monke
     channel = social_workspace(tmp_path, capsys, "mastodon")
     owner_types_secret(monkeypatch, "secret-token")
     monkeypatch.setattr(
-        channel_manager, "mastodon_verify", lambda instance, token: {"acct": "someone"}
+        channelsmith, "mastodon_verify", lambda instance, token: {"acct": "someone"}
     )
 
     assert run(capsys, "auth", "mastodon", "--start", str(channel)) == 2
@@ -1591,8 +1587,8 @@ def test_engage_fetch_queue_post_on_a_social_channel(tmp_path, capsys, monkeypat
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     channel = social_workspace(tmp_path, capsys, platform)
     fake = FakeSocial()
-    monkeypatch.setattr(channel_manager, "social_client", lambda channel_md: fake)
-    monkeypatch.setattr(channel_manager, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
+    monkeypatch.setattr(channelsmith, "social_client", lambda channel_md: fake)
+    monkeypatch.setattr(channelsmith, "utc_now", lambda: datetime(2026, 11, 25, 9, tzinfo=UTC))
     start = ["--start", str(channel)]
 
     run(capsys, "engage", "fetch", *start)
@@ -1640,7 +1636,7 @@ def test_each_social_channel_gets_its_own_client_on_the_saved_sign_in(
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     channel = social_workspace(tmp_path, capsys, platform)
 
-    client = channel_manager.social_client(channel / "channel.md")
+    client = channelsmith.social_client(channel / "channel.md")
 
     assert type(client).__name__ == client_type
     assert client.credentials_file == saved_secret(channel, file_name)[0]
@@ -1653,10 +1649,10 @@ def test_a_refused_sign_in_saves_nothing(tmp_path, capsys, monkeypatch, platform
     owner_types_secret(monkeypatch, "the-secret")
 
     def refused(*args):
-        raise channel_manager.ProviderError("AuthFailed: bad")
+        raise channelsmith.ProviderError("AuthFailed: bad")
 
-    monkeypatch.setattr(channel_manager, "bluesky_sign_in", refused)
-    monkeypatch.setattr(channel_manager, "mastodon_verify", refused)
+    monkeypatch.setattr(channelsmith, "bluesky_sign_in", refused)
+    monkeypatch.setattr(channelsmith, "mastodon_verify", refused)
 
     assert run(capsys, "auth", platform, "--start", str(channel)) == 2
     shown = capsys.readouterr().out
@@ -1678,7 +1674,7 @@ def test_auth_mastodon_needs_the_owner_to_confirm_the_instance(tmp_path, capsys,
     channel = social_workspace(tmp_path, capsys, "mastodon")
     owner_types_secret(monkeypatch, "secret-token", typed="evil.example")
     sent = []
-    monkeypatch.setattr(channel_manager, "mastodon_verify", lambda *args: sent.append(args))
+    monkeypatch.setattr(channelsmith, "mastodon_verify", lambda *args: sent.append(args))
 
     assert run(capsys, "auth", "mastodon", "--start", str(channel)) == 2
     assert "instance" in output(capsys)["error"]

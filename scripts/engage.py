@@ -362,7 +362,7 @@ def check_postable(channel_md: Path, item: dict, item_path: Path) -> None:
     if item.get("status") in approval_queue.OUTCOMES:
         raise ValueError(f"{item_path} is already {item['status']}")
     if item.get("status") != "approved":
-        raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
+        raise ValueError(f"{item_path} is not approved: the owner runs `channelsmith approve`")
     approval_queue.approved_payload(item, item_path)
     if item.get("confirmed_by") == CONFIRMED_BY:
         approval_queue.require_owner_approval(item_path, item)
@@ -429,7 +429,7 @@ def moderate_item(item_path: Path, *, client, now: datetime) -> dict:
     item = approval_queue.read_item(item_path)
     approved = item.get("status") == "approved" and item.get("confirmed_by") == CONFIRMED_BY
     if item.get("kind") != "moderation" or not approved:
-        raise ValueError(f"{item_path} is not approved: the owner runs `channel-manager approve`")
+        raise ValueError(f"{item_path} is not approved: the owner runs `channelsmith approve`")
     approval_queue.approved_payload(item, item_path)
     approval_queue.require_owner_approval(item_path, item)
     by_status: dict[str, list[str]] = {}

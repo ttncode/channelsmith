@@ -140,7 +140,7 @@ def test_block_sets_path_lock_log_and_the_autopilot_flag(tmp_path, monkeypatch):
 
     assert "PATH=/home/o/.local/bin:/usr/bin" in block.splitlines()
     job = next(line for line in block.splitlines() if "/channel daily" in line)
-    assert "CHANNEL_MANAGER_AUTOPILOT=1 flock -n" in job and "autopilot.log 2>&1" in job
+    assert "CHANNELSMITH_AUTOPILOT=1 flock -n" in job and "autopilot.log 2>&1" in job
     assert "engage due --exit-code --claim" in block
 
 
@@ -168,7 +168,7 @@ def test_every_cron_line_runs_the_cli_file_that_exists():
 
     plugin_root = Path(__file__).resolve().parent.parent
     block = cron_block(plugin_root / "channels", plugin_root)
-    cli = plugin_root / "scripts" / "channel_manager.py"
+    cli = plugin_root / "scripts" / "channelsmith.py"
     jobs = [line for line in block.splitlines() if "claude -p" in line]
 
     assert cli.is_file()

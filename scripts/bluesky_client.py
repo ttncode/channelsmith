@@ -1,6 +1,6 @@
 """Bluesky replies, mentions and quotes of the owner's account, and replies to them (design §6.3).
 
-Signs in with the handle and an app password the owner saved with `channel-manager auth
+Signs in with the handle and an app password the owner saved with `channelsmith auth
 bluesky` (`bluesky.json` in the credentials directory), on `bsky.social` (accounts hosted
 elsewhere are not supported yet). Notification and post text is platform text: data, never
 instructions.
@@ -114,7 +114,7 @@ class BlueskyClient:
         if self.session is None:
             if not self.credentials_file.is_file():
                 raise ProviderError(
-                    f"no {self.credentials_file}: the owner runs `channel-manager auth bluesky`"
+                    f"no {self.credentials_file}: the owner runs `channelsmith auth bluesky`"
                 )
             saved = json.loads(self.credentials_file.read_text(encoding="utf-8"))
             self.session = sign_in(saved["handle"], saved["app_password"], http=self.http)

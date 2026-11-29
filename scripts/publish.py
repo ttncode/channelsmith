@@ -2,7 +2,7 @@
 
 Design §8.6 and principle 3. Under `auto_approve.publish: after-batch` the owner's approval of
 the week's batch approves every item it lists; under `never` each item needs its own approval.
-Approval is typed by the owner in their own terminal (`channel-manager approve`); only an item
+Approval is typed by the owner in their own terminal (`channelsmith approve`); only an item
 with the decision record that terminal wrote counts (design §5.4). The approved video is pinned
 by its SHA-256.
 """
@@ -231,7 +231,7 @@ def run_publish(
         hint = (
             approval_queue.APPROVED_AGAIN_HINT
             if item.get("status") == "approved"
-            else "the owner runs `channel-manager approve`"
+            else "the owner runs `channelsmith approve`"
         )
         raise ValueError(f"{item_path} is not approved: {hint}")
     payload = item["payload"]
