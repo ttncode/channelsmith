@@ -150,20 +150,20 @@ def youtube_oauth_check(credentials: Path, profile: dict, now: datetime) -> dict
     """The upload sign-in exists and, for an app still in Testing, is under 7 days old."""
     missing = [name for name in (CLIENT_SECRET, TOKEN) if not (credentials / name).is_file()]
     if missing:
-        fix = f"save the OAuth client as {credentials / CLIENT_SECRET}, then run `channel-manager auth youtube`"
+        fix = f"save the OAuth client as {credentials / CLIENT_SECRET}, then run `channelsmith auth youtube`"
         return check("youtube-oauth", False, f"missing {', '.join(missing)}", fix)
 
     signed_in = last_auth(credentials, "youtube")
     testing = (profile.get("youtube") or {}).get("oauth_testing", True)
     expired = signed_in is None or (testing and now - signed_in >= TESTING_TOKEN_LIFETIME)
     detail = f"signed in {signed_in:%Y-%m-%d}" if signed_in else "no sign-in recorded"
-    fix = "run `channel-manager auth youtube` in a terminal (Testing apps' tokens expire after 7 days)"
+    fix = "run `channelsmith auth youtube` in a terminal (Testing apps' tokens expire after 7 days)"
     return check("youtube-oauth", not expired, detail, fix)
 
 
 def tiktok_token_check(credentials: Path, now: datetime) -> dict:
     token_file = credentials / "tiktok-token.json"
-    fix = "run `channel-manager auth tiktok --code … --redirect-uri …`"
+    fix = "run `channelsmith auth tiktok --code … --redirect-uri …`"
     if not token_file.is_file():
         return check("tiktok-token", False, f"{token_file} is missing", fix)
     try:
@@ -190,7 +190,7 @@ def social_sign_in_check(platform: str, credentials: Path) -> dict:
     """The saved sign-in is there, private and complete; `auth` proved it signs in when saved."""
     file_name, keys = SOCIAL_SIGN_INS[platform]
     name, saved = f"{platform}-sign-in", credentials / file_name
-    fix = f"run `channel-manager auth {platform}` in your own terminal"
+    fix = f"run `channelsmith auth {platform}` in your own terminal"
     if not saved.is_file():
         return check(name, False, f"{saved} is missing", fix)
     if is_shared(saved):

@@ -1,5 +1,22 @@
 {
-  "name": "channel-manager",
-  "version": "0.0.1",
-  "description": "Manages your own YouTube and TikTok channels: niche and trend research, planning, publishing your videos, comment replies and analytics, with your approval at every public step."
+  "name": "channelsmith",
+  "version": "0.1.0",
+  "description": "Runs your own YouTube, TikTok, Bluesky and Mastodon channels from Claude Code: niche and trend research, content planning, publishing your videos, comment triage and replies, and analytics, with your approval in your own terminal before anything goes public.",
+  "author": {
+    "name": "ttncode",
+    "url": "https://github.com/ttncode"
+  },
+  "homepage": "https://github.com/ttncode/channelsmith",
+  "repository": "https://github.com/ttncode/channelsmith",
+  "license": "MIT",
+  "keywords": [
+    "youtube",
+    "tiktok",
+    "bluesky",
+    "mastodon",
+    "creator",
+    "community",
+    "trends",
+    "comments"
+  ]
 }

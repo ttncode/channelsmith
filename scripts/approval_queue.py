@@ -167,7 +167,7 @@ def decide(
 
 
 # Written only by the owner's terminal program; the owner denies it to the agent's sandbox (§5.4).
-DECISIONS_UNDER_HOME = Path(".config") / "channel-manager" / "decisions"
+DECISIONS_UNDER_HOME = Path(".config") / "channelsmith" / "decisions"
 PRIVATE_DIR = 0o700
 PRIVATE_FILE = 0o600
 APPROVED_AGAIN_HINT = (
@@ -236,7 +236,7 @@ def require_owner_approval(item_path: Path, item: dict) -> None:
     if owner_decision(item_path, item) is None:
         raise ValueError(
             f"{item_path} is not approved: no decision from the owner's terminal "
-            f"(`channel-manager approve`) matches it; {APPROVED_AGAIN_HINT}"
+            f"(`channelsmith approve`) matches it; {APPROVED_AGAIN_HINT}"
         )
 
 

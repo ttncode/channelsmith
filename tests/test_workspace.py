@@ -30,7 +30,7 @@ def add_acme_channel(root, **answers):
 
 
 def read_config(root):
-    return yaml.safe_load((root / ".channel-manager" / "config.yaml").read_text())
+    return yaml.safe_load((root / ".channelsmith" / "config.yaml").read_text())
 
 
 def test_layout_created(root):
@@ -55,11 +55,11 @@ def test_tiktok_channel_gets_personal_account(root):
     profile = load_channel_profile(channel_md)
 
     assert profile["account"] == {"type": "personal"}
-    assert profile["credentials"] == "~/.config/channel-manager/tiktok-acme/"
+    assert profile["credentials"] == "~/.config/channelsmith/tiktok-acme/"
 
 
 def test_init_does_not_overwrite_config(root):
-    (root / ".channel-manager" / "config.yaml").write_text("timezone: UTC\n")
+    (root / ".channelsmith" / "config.yaml").write_text("timezone: UTC\n")
 
     init_workspace(root)
 
@@ -118,7 +118,7 @@ def test_resolve_outside_workspace_raises(tmp_path):
 
 
 def test_stale_default_raises(root):
-    (root / ".channel-manager" / "config.yaml").write_text("default_channel: youtube-gone\n")
+    (root / ".channelsmith" / "config.yaml").write_text("default_channel: youtube-gone\n")
 
     with pytest.raises(LookupError, match="youtube-gone"):
         resolve_channels(root)
@@ -126,7 +126,7 @@ def test_stale_default_raises(root):
 
 def test_use_channel_keeps_other_keys(root):
     add_acme_channel(root)
-    (root / ".channel-manager" / "config.yaml").write_text("timezone: UTC\n")
+    (root / ".channelsmith" / "config.yaml").write_text("timezone: UTC\n")
 
     use_channel(root, "youtube-acme")
 

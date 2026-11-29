@@ -22,7 +22,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 TIMEOUT_SECONDS = 30
 REFRESH_MARGIN = timedelta(minutes=2)
 FRACTION = re.compile(r"\.(\d+)")
-SIGN_IN_FIX = "run `channel-manager auth youtube` in a terminal"
+SIGN_IN_FIX = "run `channelsmith auth youtube` in a terminal"
 
 Http = Callable[..., tuple[int, bytes]]
 

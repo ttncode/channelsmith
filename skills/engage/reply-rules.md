@@ -1,6 +1,6 @@
 # Reply rules
 
-From design §8.7 step 5, after `linkedin-reply-handler`. `channel-manager engage lint` checks the ones marked (code); the rest are yours.
+From design §8.7 step 5, after `linkedin-reply-handler`. `channelsmith engage lint` checks the ones marked (code); the rest are yours.
 
 ## Every reply
 

@@ -1,10 +1,10 @@
 """PreToolUse hook: keep the agent away from approvals, uploads and tokens (design principle 3).
 
-The approval itself is typed by the owner in their own terminal (`channel-manager approve`), where
+The approval itself is typed by the owner in their own terminal (`channelsmith approve`), where
 the agent's shell cannot answer. This hook is defence in depth against an agent following an
 instruction hidden in a comment or transcript: it denies the obvious side doors.
 
-- editing or reading queue items other than through `channel-manager queue …`;
+- editing or reading queue items other than through `channelsmith queue …`;
 - calling `approval_queue` or `terminal_approval` directly from Python;
 - yutu write commands and yutu MCP write tools, which would post without the queue;
 - reading or writing the channel's OAuth tokens and FAQ-reply consent;
@@ -26,13 +26,19 @@ from pathlib import Path
 CHANNEL_QUEUE = re.compile(r"channels/[^/\s'\"]+/queue(/|\b)", re.IGNORECASE)
 QUEUE_YAML = re.compile(r"(^|[\s'\"=/])queue/[^\s'\"]*\.ya?ml")
 CD_QUEUE = re.compile(r"\bcd\s+\S*queue/?(\s|$|&|;)")
-CHANNEL_MANAGER_MODULES = (
+CHANNELSMITH_MODULES = (
     "approval_queue|terminal_approval|engage|youtube_comments|google_signin|brake|publish"
     "|youtube_publish|tiktok_publish|autopilot|notify|published|youtube_manage"
-    "|bluesky_client|mastodon_client|channel_manager"
+    "|bluesky_client|mastodon_client|channelsmith"
 )
-APPROVAL_CODE = re.compile(rf"\b(import|from)\s+({CHANNEL_MANAGER_MODULES})\b")
-CHANNEL_MANAGER_STATE = re.compile(r"\.channel-manager\b")
+# Only code positions: `from <module> import` and `import <module>` ending the statement, so a
+# commit message or note that says "from channelsmith" or "import channelsmith settings" passes.
+APPROVAL_CODE = re.compile(
+    rf"\bfrom\s+({CHANNELSMITH_MODULES})\s+import\b"
+    rf"|\bimport\s+(?:\w+\s*,\s*)*({CHANNELSMITH_MODULES})\b(?=\s*(?:$|[;,'\"#)]|as\s))",
+    re.MULTILINE,
+)
+CHANNELSMITH_STATE = re.compile(r"\.channelsmith\b")
 REMOVE = re.compile(r"\b(rm|mv|unlink|rmdir|truncate|shred)\b")
 YUTU_WRITE = re.compile(
     r"\byutu\b.*\b(insert|update|delete|set|setModerationStatus|markAsSpam|rate)\b", re.DOTALL
@@ -41,8 +47,8 @@ TOKEN_FILE = re.compile(
     r"(youtube\.token|tiktok-token|tiktok-app|client_secret|consent)[^/\s'\"]*\.json"
     r"|\b(bluesky|mastodon)\.json"
 )
-BRAKE_FILE = re.compile(r"\.channel-manager/brake(/|\b)")
-DECISION_RECORD = re.compile(r"\.config/channel-manager/decisions(/|\b)")
+BRAKE_FILE = re.compile(r"\.channelsmith/brake(/|\b)")
+DECISION_RECORD = re.compile(r"\.config/channelsmith/decisions(/|\b)")
 MCP_YUTU_WRITE = re.compile(
     r"^mcp__.*yutu.*__.*(insert|update|delete|set|mark|rate)", re.IGNORECASE
 )
@@ -55,7 +61,7 @@ def decision(event: dict) -> dict | None:
     tool, tool_input = str(event.get("tool_name", "")), event.get("tool_input") or {}
     if MCP_YUTU_WRITE.search(tool):
         return deny(
-            "yutu write tools post without the approval queue; use `channel-manager publish run`"
+            "yutu write tools post without the approval queue; use `channelsmith publish run`"
         )
     if tool in FILE_TOOLS:
         path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
@@ -70,18 +76,18 @@ def file_decision(path: str, cwd: str = "") -> dict | None:
     seen = path_spellings(path, cwd)
     if any(CHANNEL_QUEUE.search(spelling) for spelling in seen) or in_a_queue(seen[-1]):
         return deny(
-            "queue items change only through `channel-manager queue …` and `channel-manager approve`"
+            "queue items change only through `channelsmith queue …` and `channelsmith approve`"
         )
     if any(TOKEN_FILE.search(spelling) for spelling in seen):
         return deny(
-            "OAuth tokens and consent are only written by `channel-manager auth …` and `consent …`"
+            "OAuth tokens and consent are only written by `channelsmith auth …` and `consent …`"
         )
     if any(DECISION_RECORD.search(spelling) for spelling in seen):
         return deny(
-            "decision records are written only by `channel-manager approve` in the owner's terminal"
+            "decision records are written only by `channelsmith approve` in the owner's terminal"
         )
     if any(BRAKE_FILE.search(spelling) for spelling in seen):
-        return deny("the safety brake is cleared by the owner with `channel-manager brake clear`")
+        return deny("the safety brake is cleared by the owner with `channelsmith brake clear`")
     return None
 
 
@@ -100,42 +106,41 @@ def in_a_queue(resolved: str) -> bool:
 def bash_decision(command: str, cwd: str) -> dict | None:
     if APPROVAL_CODE.search(command):
         return deny(
-            "channel-manager's modules run through `channel-manager …`; approvals are the owner's, in their terminal"
+            "channelsmith's modules run through `channelsmith …`; approvals are the owner's, in their terminal"
         )
     if YUTU_WRITE.search(command):
         return deny(
-            "uploads and edits go through `channel-manager publish run` or `manage apply`, after the owner approves"
+            "uploads and edits go through `channelsmith publish run` or `manage apply`, after the owner approves"
         )
     if TOKEN_FILE.search(command):
         return deny(
-            "OAuth tokens and consent stay unread; `channel-manager doctor` reports their state"
+            "OAuth tokens and consent stay unread; `channelsmith doctor` reports their state"
         )
     if DECISION_RECORD.search(command):
         return deny(
-            "decision records are written only by `channel-manager approve` in the owner's terminal"
+            "decision records are written only by `channelsmith approve` in the owner's terminal"
         )
     if BRAKE_FILE.search(command) or (
-        CHANNEL_MANAGER_STATE.search(command) and REMOVE.search(command)
+        CHANNELSMITH_STATE.search(command) and REMOVE.search(command)
     ):
-        return deny("the safety brake is cleared by the owner with `channel-manager brake clear`")
+        return deny("the safety brake is cleared by the owner with `channelsmith brake clear`")
     touches_queue = CHANNEL_QUEUE.search(command) or (
         in_workspace(cwd) and (QUEUE_YAML.search(command) or CD_QUEUE.search(command))
     )
     if touches_queue:
         return deny(
-            "queue items change only through `channel-manager queue …` and `channel-manager approve`"
+            "queue items change only through `channelsmith queue …` and `channelsmith approve`"
         )
     return None
 
 
 def in_workspace(cwd: str) -> bool:
-    """True inside a channel-manager workspace, so other projects' `queue/` dirs are left alone."""
+    """True inside a channelsmith workspace, so other projects' `queue/` dirs are left alone."""
     if not cwd:
         return False
     start = Path(cwd)
     return any(
-        (folder / ".channel-manager" / "config.yaml").is_file()
-        for folder in [start, *start.parents]
+        (folder / ".channelsmith" / "config.yaml").is_file() for folder in [start, *start.parents]
     )
 
 
@@ -144,7 +149,7 @@ def deny(reason: str) -> dict:
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": f"channel-manager: {reason}",
+            "permissionDecisionReason": f"channelsmith: {reason}",
         }
     }
 

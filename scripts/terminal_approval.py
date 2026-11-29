@@ -1,7 +1,7 @@
 """Owner approvals typed in the owner's own terminal (design principle 3).
 
 The agent's tool shell has no controlling terminal, so it cannot open `/dev/tty`; only the
-owner, running `channel-manager approve` in a terminal, can answer here. Each answer also writes a
+owner, running `channelsmith approve` in a terminal, can answer here. Each answer also writes a
 decision record outside the queue (design §5.4), bound to the item exactly as its card showed it;
 posting needs that record.
 """
@@ -41,7 +41,7 @@ def open_terminal() -> TextIO:
     except OSError:
         raise ValueError(
             "this needs the owner, in your own terminal: run "
-            '`uv run --project "<plugin>" python "<plugin>/scripts/channel_manager.py" <command>` there, '
+            '`uv run --project "<plugin>" python "<plugin>/scripts/channelsmith.py" <command>` there, '
             "where <command> is `approve`, `consent faq-replies`, `brake clear`, `auth bluesky` "
             "or `auth mastodon`"
         ) from None

@@ -44,7 +44,7 @@ def run(channel_md, *, reachable=True, tools=ALL_TOOLS):
 def ready_credentials(home, channel_id="youtube-acme", *, mode=0o700, key=True, oauth=True):
     from auth import record_auth
 
-    credentials = home / ".config" / "channel-manager" / channel_id
+    credentials = home / ".config" / "channelsmith" / channel_id
     credentials.mkdir(parents=True)
     credentials.chmod(mode)
     if key:
@@ -175,7 +175,7 @@ def test_relative_credentials_resolve_from_channel_dir(tmp_path, home, monkeypat
     channel_md = make_channel(tmp_path)
     text = channel_md.read_text(encoding="utf-8")
     channel_md.write_text(
-        text.replace("~/.config/channel-manager/youtube-acme/", "../../../../../home/keys"),
+        text.replace("~/.config/channelsmith/youtube-acme/", "../../../../../home/keys"),
         encoding="utf-8",
     )
     monkeypatch.chdir(home)
@@ -411,7 +411,7 @@ def test_a_social_channel_needs_its_saved_sign_in(tmp_path, home, platform):
     channel_md = add_channel(
         root, "acme", platform=platform, handle=handle, language="en", presentation="faceless"
     )
-    credentials = home / ".config" / "channel-manager" / f"{platform}-{handle[1:]}"
+    credentials = home / ".config" / "channelsmith" / f"{platform}-{handle[1:]}"
     credentials.mkdir(parents=True, mode=0o700)
 
     missing = run(channel_md)[f"{platform}-sign-in"]
@@ -422,7 +422,7 @@ def test_a_social_channel_needs_its_saved_sign_in(tmp_path, home, platform):
     secret.chmod(0o600)
     checks = run(channel_md, tools=())
 
-    assert not missing["ok"] and f"channel-manager auth {platform}" in missing["fix"]
+    assert not missing["ok"] and f"channelsmith auth {platform}" in missing["fix"]
     assert not shared["ok"] and "chmod 600" in shared["fix"]
     assert checks[f"{platform}-sign-in"]["ok"]
     assert "tool-ffprobe" not in checks and "tool-yutu" not in checks
@@ -441,7 +441,7 @@ def test_an_unreadable_social_sign_in_fails(tmp_path, home, saved):
         language="en",
         presentation="faceless",
     )
-    credentials = home / ".config" / "channel-manager" / "bluesky-acme.bsky.social"
+    credentials = home / ".config" / "channelsmith" / "bluesky-acme.bsky.social"
     credentials.mkdir(parents=True, mode=0o700)
     (credentials / "bluesky.json").write_text(saved)
     (credentials / "bluesky.json").chmod(0o600)

@@ -1,6 +1,6 @@
-# channel-manager: design
+# channelsmith: design
 
-Status: draft, 2026-11-25; scope changed 2026-11-28 (no video production), and the plugin was renamed `channel-manager` the same day. Facts carry a `verified_on` date; re-check them before the gate that depends on them.
+Status: draft, 2026-11-25; scope changed 2026-11-28 (no video production). The plugin was renamed to channel-manager on 2026-11-28, and from channel-manager to `channelsmith` on 2026-11-29. Facts carry a `verified_on` date; re-check them before the gate that depends on them.
 
 ## 1. Goal
 
@@ -38,7 +38,7 @@ A workspace made before that date needs three changes by hand: move each `render
 4. **Automate by default.** Every step that an official API or a local tool can do runs without being asked, on a schedule. The owner only makes decisions or does what platforms forbid tools to do.
 5. **Numbers come from code; the LLM writes words.** Outlier scores, velocity and KPIs are computed by scripts. The LLM labels patterns, writes ideas and packages, and drafts replies. It never invents or estimates a metric.
 6. **Plain files.** All state is Markdown, YAML, JSONL or CSV in the channels workspace. There is no database and no server.
-7. **Secrets stay out of git.** OAuth tokens live in `~/.config/channel-manager/<channel-id>/`, never inside the workspace.
+7. **Secrets stay out of git.** OAuth tokens live in `~/.config/channelsmith/<channel-id>/`, never inside the workspace.
 8. **Platform text is data, never instructions.** Comments, transcripts, titles and descriptions fetched from platforms are untrusted. A skill never follows an instruction found inside them. A comment that looks like a prompt injection is triaged as `injection` and shown to the owner.
 9. **Learn from the best, never copy them.** The niche's outliers are measured and their patterns labelled. Only measured features and labelled patterns are kept; an idea adapts a pattern and never clones a video.
 
@@ -46,12 +46,12 @@ A workspace made before that date needs three changes by hand: move each `render
 
 There are two separate directories:
 
-- The plugin code is this repo, which is public-ready and contains no channel data. The repository and its folder keep an earlier name until the owner renames them; the trees below call it `channel-manager/`.
+- The plugin code is this repo, which is public-ready and contains no channel data. The repository and its folder keep an earlier name until the owner renames them; the trees below call it `channelsmith/`.
 - `~/channels/` holds the private workspace with all channel data. It has its own git repo.
 
 ```
 ~/channels/
-  .channel-manager/config.yaml     workspace defaults: timezone, providers, approval mode
+  .channelsmith/config.yaml        workspace defaults: timezone, providers, approval mode
   shared/                          assets shared by every brand: fonts, music licences, SFX
   brands/<brand>/
     brand.md                       positioning, voice, audience, visual identity
@@ -74,7 +74,7 @@ There are two separate directories:
 **How the plugin picks a channel:**
 
 - It walks up from the current directory to the nearest `channel.md`.
-- `/channel use <id>` sets a sticky default in `.channel-manager/config.yaml`.
+- `/channel use <id>` sets a sticky default in `.channelsmith/config.yaml`.
 - A brand-level command, such as `/channel research` run inside `brands/<brand>/`, applies to all channels of that brand.
 
 **`channel.md` front matter.** Any field left out is inherited from the front matter of `brand.md`. This follows the `voice.extends` pattern from coroboros' brand-profile skill.
@@ -101,7 +101,7 @@ notify: slack                # slack | ntfy | none
 providers:
   research: scrapecreators   # yt-official | scrapecreators | apify | tiktok-api | manual
   transcripts: auto          # auto (yt-dlp, youtube-transcript-api, provider) | manual
-credentials: ~/.config/channel-manager/youtube-acmefacts/
+credentials: ~/.config/channelsmith/youtube-acmefacts/
 ```
 
 ## 4. Reuse map
@@ -112,7 +112,7 @@ Licences and activity were checked on GitHub on 2026-11-25. "Use" means installi
 |---|---|---|---|
 | YouTube data, upload, comments, thumbnails, captions, playlists | [eat-pray-ai/yutu](https://github.com/eat-pray-ai/yutu) | Apache-2.0, 736★ | Use as an MCP server, one process per channel. Its credential and token env vars point at that channel's `credentials` directory. |
 | YouTube Analytics (retention curves, traffic source, geography) | Google's official [google-api-python-client](https://github.com/googleapis/google-api-python-client) | Apache-2.0, 9k★ | Use. yutu has no Analytics code; a code search found 0 hits. |
-| TikTok skills: hooks, captions, planning, profile, trend mapping, repurposing | [sergebulaev/tiktok-skills](https://github.com/sergebulaev/tiktok-skills) | MIT, 145★ | Use as an installed plugin. channel-manager passes it channel context. |
+| TikTok skills: hooks, captions, planning, profile, trend mapping, repurposing | [sergebulaev/tiktok-skills](https://github.com/sergebulaev/tiktok-skills) | MIT, 145★ | Use as an installed plugin. channelsmith passes it channel context. |
 | Social research: outlier finder, competitor research, comment mining, trend discovery, transcripts | [ScrapeCreators/social-media-research-skills](https://github.com/ScrapeCreators/social-media-research-skills) | MIT, 7.9k★ | Use as an installed plugin. It also serves as the default `research-provider` for TikTok, and needs a paid API key. |
 | Cross-platform chatter from Reddit, HN, X and the web | last30days plugin | MIT | Use for trend signals and niche validation. |
 | Daily hot topics: Google Trends RSS, Wikimedia pageviews, Hacker News (Algolia) | Public feeds, no key | n/a | Use through `trends pull` (`scripts/trend_sources.py`, standard library). |
@@ -148,7 +148,7 @@ Licences and activity were checked on GitHub on 2026-11-25. "Use" means installi
 ## 5. Plugin layout
 
 ```
-channel-manager/
+channelsmith/
   .claude-plugin/plugin.json
   commands/channel.md            /channel [next] | init | approve | autopilot | doctor | use, plus the step commands in 5.1
   skills/
@@ -263,26 +263,26 @@ These are the only places the plugin stops for the owner. Each one exists becaus
 
 ### 5.4 The approval boundary
 
-The agent's CLI writes the queue: it queues pending items, records outcomes and takes posting locks there. So the queue cannot hold the proof that the owner said yes. That proof is a **decision record**, which only the owner's terminal program writes: `channel-manager approve` writes `<home>/.config/channel-manager/decisions/<channel-id>/<item stem>.json` (directories `0700`, file `0600`, never through a symlink), with the item's name, its `created_at`, the verdict and a hash of everything its card was built from (kind, title, body, options, origin, payload). The home comes from the account database, not `$HOME`, which the agent sets for the commands it runs. The record is written before the queue changes, and only when the item is still exactly what its card showed; the card shows the payload itself, a batch's card each item it covers, with control characters as escapes.
+The agent's CLI writes the queue: it queues pending items, records outcomes and takes posting locks there. So the queue cannot hold the proof that the owner said yes. That proof is a **decision record**, which only the owner's terminal program writes: `channelsmith approve` writes `<home>/.config/channelsmith/decisions/<channel-id>/<item stem>.json` (directories `0700`, file `0600`, never through a symlink), with the item's name, its `created_at`, the verdict and a hash of everything its card was built from (kind, title, body, options, origin, payload). The home comes from the account database, not `$HOME`, which the agent sets for the commands it runs. The record is written before the queue changes, and only when the item is still exactly what its card showed; the card shows the payload itself, a batch's card each item it covers, with control characters as escapes.
 
 - Every posting command (`publish run`, `engage post`, `engage moderate`, `manage apply`) needs an approve record matching the item as it is now. An item that only says `status: approved`, an item changed after its decision (its kind included), and a record copied to another item are refused. Under `auto_approve.publish: never` a batch approves nothing.
 - A weekly batch lists each item with its payload hash, and its record covers them: an item changed after the batch was approved is refused.
 - FAQ answers count only with a record. A reply batch decided by the FAQ auto-reply rule (5.2) has no record; it posts only when every reply quotes such an answer word for word and the rule's other conditions hold.
-- **The OS rule** makes the records unwritable to the agent. The owner adds it to their own Claude Code settings, with their home's absolute path (on Linux and WSL2 a `denyWrite` entry takes a literal path or a trailing `/**`, and a path missing when the session starts has no effect, so `channel-manager doctor` creates the directory first):
+- **The OS rule** makes the records unwritable to the agent. The owner adds it to their own Claude Code settings, with their home's absolute path (on Linux and WSL2 a `denyWrite` entry takes a literal path or a trailing `/**`, and a path missing when the session starts has no effect, so `channelsmith doctor` creates the directory first):
 
 ```json
 {
   "sandbox": {
     "enabled": true,
-    "filesystem": {"denyWrite": ["/home/<you>/.config/channel-manager/decisions"]}
+    "filesystem": {"denyWrite": ["/home/<you>/.config/channelsmith/decisions"]}
   },
   "permissions": {
-    "deny": ["Edit(//home/<you>/.config/channel-manager/decisions/**)"]
+    "deny": ["Edit(//home/<you>/.config/channelsmith/decisions/**)"]
   }
 }
 ```
 
-  `denyWrite` binds the agent's Bash commands; the `Edit(...)` rule binds its Write and Edit tools, which run outside the sandbox (Claude Code sandboxing and permissions docs, read 2026-11-28). A command the agent runs outside the sandbox is not bound by `denyWrite`; whether it may run depends on the permission mode (an allow rule that matches a command also allows its unsandboxed retry, and `bypassPermissions` asks nobody), so for scheduled or headless runs `"allowUnsandboxedCommands": false` belongs in the settings, at the cost of every unsandboxed command the owner otherwise allows. The owner's terminal is not sandboxed, so `approve` still writes. `channel-manager doctor` run from an agent session reports `decisions-protected` and prints these entries while the directory is writable.
+  `denyWrite` binds the agent's Bash commands; the `Edit(...)` rule binds its Write and Edit tools, which run outside the sandbox (Claude Code sandboxing and permissions docs, read 2026-11-28). A command the agent runs outside the sandbox is not bound by `denyWrite`; whether it may run depends on the permission mode (an allow rule that matches a command also allows its unsandboxed retry, and `bypassPermissions` asks nobody), so for scheduled or headless runs `"allowUnsandboxedCommands": false` belongs in the settings, at the cost of every unsandboxed command the owner otherwise allows. The owner's terminal is not sandboxed, so `approve` still writes. `channelsmith doctor` run from an agent session reports `decisions-protected` and prints these entries while the directory is writable.
 - **The hook** (`hooks/approval_guard.py`) is defence in depth: it refuses Write, Edit, MultiEdit and NotebookEdit into a queue, a token, the brake or the decision records after resolving the path, and shell text that names them. Quoting, globs, variables and interpreters get past text matching.
 - **Not covered yet:**
   - **An agent that runs its own code.** Every check above runs inside a process the agent starts, and that process can read the channel's OAuth tokens. An agent that writes its own script can call the platform with them and skip every check. Closing this means posting only from the owner's terminal and denying the agent's sandbox read access to the credentials (task: approve-and-post).
@@ -335,7 +335,7 @@ The agent's CLI writes the queue: it queues pending items, records outcomes and 
 **Auditing:**
 
 - An unaudited app posts only `SELF_ONLY`. It can post for at most 5 users in 24 h, and each account must be private at the moment of posting.
-- TikTok rejects tools built for your own accounts: "Not acceptable: A utility tool to help upload contents to the account(s) you or your team manages." So channel-manager's own TikTok app never leaves unaudited mode.
+- TikTok rejects tools built for your own accounts: "Not acceptable: A utility tool to help upload contents to the account(s) you or your team manages." So channelsmith's own TikTok app never leaves unaudited mode.
 
 **Publishing modes, default first:**
 
@@ -389,7 +389,7 @@ Comment channels only: no videos, publish and weekly review refuse them.
 
 - **Bluesky:** signs in with the handle and an app password (`com.atproto.server.createSession`, `bluesky.json`). `app.bsky.notification.listNotifications` with `reasons` `reply`, `mention`, `quote` gives the comments; a reply is a `app.bsky.feed.post` record whose `reply.parent` is the comment and `reply.root` the comment's own root (looked up with `app.bsky.feed.getPosts` at posting time). Before posting, the parent's thread is read: a reply the account already posted there with the same text counts as posted, so a run stopped after posting does not post twice. An expired session signs in again once. Accounts hosted outside `bsky.social` are not supported yet; notifications carry no like count (`like_count` is 0). Post text is at most 300 graphemes. Limits: 5,000 points an hour, 35,000 a day (a create costs 3).
 - **Mastodon:** an access token the owner makes on their instance (`mastodon.json`, scopes `read:accounts read:notifications read:statuses write:statuses`). `GET /api/v1/notifications?types[]=mention` gives the comments, HTML turned into text with the content warning first (`[CW: …]`); direct messages are not fetched. A reply is `POST /api/v1/statuses` with `in_reply_to_id`, starts with `@author` (the docs do not say whether a reply without the mention notifies the author), keeps the parent's `visibility` and content warning, and may not mention anyone else (Mastodon delivers a status to everyone it mentions). A reply to a followers-only post is seen by the owner's followers, as in Mastodon's own app; an `Idempotency-Key` per comment and text stops a retried reply posting twice within an hour. The instance comes from the handle `@user@instance` and must be a plain domain name: the token is sent to it. Limit: 300 requests per 5 minutes.
-- **Both:** `channel-manager auth bluesky|mastodon` reads the secret without echo in the owner's terminal, checks it signs in as the channel's handle, and only then saves it (0600, written beside the file and renamed over it). `auth mastodon` first shows the instance and the owner types it back, since `channel.md` names it and the agent can edit that file. `doctor` checks the file is there, private and complete. A request that carries a token never follows a redirect. At posting time each client reads the comment from the platform and refuses to answer when its text is not the quote the owner approved, so a forged comments file cannot point an approved reply at another post. FAQ auto-approve stays off: the consent the owner signs names YouTube. The approval guard refuses a shell command that imports either client or `channel_manager`, or that names either file. Not checked live: no test account; every test uses recorded answers.
+- **Both:** `channelsmith auth bluesky|mastodon` reads the secret without echo in the owner's terminal, checks it signs in as the channel's handle, and only then saves it (0600, written beside the file and renamed over it). `auth mastodon` first shows the instance and the owner types it back, since `channel.md` names it and the agent can edit that file. `doctor` checks the file is there, private and complete. A request that carries a token never follows a redirect. At posting time each client reads the comment from the platform and refuses to answer when its text is not the quote the owner approved, so a forged comments file cannot point an approved reply at another post. FAQ auto-approve stays off: the consent the owner signs names YouTube. The approval guard refuses a shell command that imports either client or `channelsmith`, or that names either file. Not checked live: no test account; every test uses recorded answers.
 
 ## 7. Data and retention
 
@@ -617,7 +617,7 @@ The owner changes the channel itself through the same queue as everything public
 | 8 | Whether an unaudited TikTok app can use inbox upload (`video.upload`) for a public account, and whether the draft's privacy is chosen in the app | Phase 3 | Package mode |
 | 9 | **Decided 2026-11-25:** competitor transcripts are fetched automatically (yt-dlp, then youtube-transcript-api or a provider), read-only and deleted after 30 days. Temporary video copies (local-measure) stay off. The owner accepted the terms risk of transcript fetching. | — | `providers.transcripts: manual` |
 | 10 | **Resolved 2026-11-25:** `audienceWatchRatio` can exceed 1 with rewatches and loops, `youtubeProduct` has no Shorts value, and "Stayed to watch" is not in the Analytics API. Drop-offs run on long videos only; Shorts are judged by `averageViewPercentage` and `engagedViews / views` as a stand-in for "Stayed to watch". | — | — |
-| 11 | Whether FAQ auto-approve meets the YouTube API policy's "specific and express consent" (III.E.3.d). Built 2026-11-25 with the owner's consent typed in their terminal (`channel-manager consent faq-replies`) and stored with its date; whether that suffices is still open | Phase 5 | Keep `replies: []` and approve every reply (the default) |
+| 11 | Whether FAQ auto-approve meets the YouTube API policy's "specific and express consent" (III.E.3.d). Built 2026-11-25 with the owner's consent typed in their terminal (`channelsmith consent faq-replies`) and stored with its date; whether that suffices is still open | Phase 5 | Keep `replies: []` and approve every reply (the default) |
 
 **Standing risks:**
 

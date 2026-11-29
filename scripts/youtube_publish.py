@@ -18,7 +18,7 @@ UPLOADS_PER_DAY = 100
 FOLLOW_UP_CALL_UNITS = 50
 CLIENT_SECRET = "client_secret.json"
 TOKEN = "youtube.token.json"
-AUTH_HINT = "run `channel-manager auth youtube` in a terminal if the token is missing or expired"
+AUTH_HINT = "run `channelsmith auth youtube` in a terminal if the token is missing or expired"
 
 
 def yutu_env(credentials_dir: Path) -> dict[str, str]:

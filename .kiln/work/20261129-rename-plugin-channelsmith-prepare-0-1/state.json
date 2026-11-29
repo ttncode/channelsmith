@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "id": "20261129-rename-plugin-channelsmith-prepare-0-1",
+  "status": "reviewed",
+  "session_id": "99b9cc72-aa10-4356-abf6-36a18ec66354",
+  "path": "bounded",
+  "type": "chore",
+  "auto": true,
+  "stage": "VERIFY",
+  "step": null,
+  "gates": {
+    "plan": {
+      "decision": "approved",
+      "artifact_sha": "5dea3fbd8359f71154b2c75023a284b5d99d5f576dc3453ff5e86dfe64dd43b2",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-29T09:22:00.616Z"
+    },
+    "review": {
+      "decision": "approved",
+      "artifact_sha": "2b01ad144e4fdc417e3eebc6f8efc61ef0b1a2991d694680e0c63f7f19904a11",
+      "answer": "ruled by auto mode, not by the user",
+      "by": "auto",
+      "at": "2026-11-29T09:29:49.666Z"
+    }
+  },
+  "predicted": [],
+  "base": "8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42",
+  "last_verified": "8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42",
+  "dirty_at_open": [],
+  "verify": [
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 58,
+      "range": "8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42..8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42",
+      "phase": "full",
+      "tree": "31a3e8067724d084d7ed4a2baf7a0ef6dfdbf29b"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 9647,
+      "range": "8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42..8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42",
+      "phase": "full",
+      "tree": "31a3e8067724d084d7ed4a2baf7a0ef6dfdbf29b"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 61,
+      "range": "8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42..8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42",
+      "phase": "full",
+      "tree": "bd4d406ddcd8ea917b25df51bbcf99071493c5cd"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 9587,
+      "range": "8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42..8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42",
+      "phase": "full",
+      "tree": "bd4d406ddcd8ea917b25df51bbcf99071493c5cd"
+    },
+    {
+      "id": "lint",
+      "cmd": "uv run --group dev ruff check . && uv run --group dev ruff format --check",
+      "exit": 0,
+      "ms": 52,
+      "range": "8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42..8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42",
+      "phase": "full",
+      "tree": "19a675527c40dce09782bb65892d97350cc960ef"
+    },
+    {
+      "id": "unit",
+      "cmd": "uv run --group dev pytest -q",
+      "exit": 0,
+      "ms": 9784,
+      "range": "8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42..8aa68a8b1366fcb2d3da44e6ea8a965fb20c8b42",
+      "phase": "full",
+      "tree": "19a675527c40dce09782bb65892d97350cc960ef"
+    }
+  ],
+  "pass": 1,
+  "carry_over": [],
+  "displaced": [],
+  "rules": [],
+  "knowledge": [],
+  "practices": [
+    {
+      "stage": "plan",
+      "ids": [
+        "planning-and-task-breakdown",
+        "api-and-interface-design",
+        "documentation-and-adrs",
+        "observability-and-instrumentation"
+      ]
+    },
+    {
+      "stage": "review",
+      "ids": [
+        "reviewer",
+        "blind-hunter",
+        "edge-case-hunter",
+        "verification-gap",
+        "intent-alignment",
+        "code-review-specialist",
+        "security-auditor",
+        "test-engineer"
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "task/0",
+      "commits": {
+        ".": "cc7a448d0090887964c901839731c051c14e96c9"
+      },
+      "at": "2026-11-29T09:22:00.648Z"
+    },
+    {
+      "name": "task/1",
+      "commits": {
+        ".": "6a185ff72df618bba54b8f28d1280922e21670a1"
+      },
+      "at": "2026-11-29T09:24:37.508Z"
+    }
+  ],
+  "baseline": null
+}

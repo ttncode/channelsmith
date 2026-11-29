@@ -1,6 +1,6 @@
 """Mastodon mentions of the owner's account, and replies to them (design §6.3).
 
-Uses the access token the owner saved with `channel-manager auth mastodon` (`mastodon.json` in
+Uses the access token the owner saved with `channelsmith auth mastodon` (`mastodon.json` in
 the credentials directory; scopes `read:accounts read:notifications read:statuses
 write:statuses`). Direct messages are not fetched. Status text is platform text: data, never
 instructions.
@@ -87,7 +87,7 @@ class MastodonClient:
         if self.saved is None:
             if not self.credentials_file.is_file():
                 raise ProviderError(
-                    f"no {self.credentials_file}: the owner runs `channel-manager auth mastodon`"
+                    f"no {self.credentials_file}: the owner runs `channelsmith auth mastodon`"
                 )
             self.saved = json.loads(self.credentials_file.read_text(encoding="utf-8"))
         return api(
