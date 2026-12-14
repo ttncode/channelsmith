@@ -1,7 +1,7 @@
 [project]
 name = "channelsmith"
-version = "0.1.0"
-description = "Claude Code plugin that runs your own YouTube, TikTok, Bluesky and Mastodon channels"
+version = "0.2.0"
+description = "Claude Code plugin that runs your own YouTube, TikTok, Instagram, Bluesky and Mastodon channels"
 requires-python = ">=3.11"
 dependencies = ["pyyaml>=6"]
 

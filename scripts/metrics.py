@@ -38,6 +38,10 @@ OUTLIER_COLUMNS = (
     "vsr",
     "likes_per_1k",
     "possibly_bought",
+    "title",
+    "url",
+    "published_at",
+    "duration_s",
 )
 
 
@@ -129,11 +133,24 @@ def score_video(record: dict, latest: dict[str, dict], histories: dict) -> dict:
         "age_matched": None,
         "level": None,
         "reason": None,
+        "title": record["title"],
+        "url": video_url(record),
+        "published_at": record["published_at"],
+        "duration_s": record["duration_s"],
     }
     rating = rate(record["views"], peer_views)
     if "score" in rating:
         rating["age_matched"] = "exact" if all_exact else "estimated"
     return {**result, **rating}
+
+
+def video_url(record: dict) -> str | None:
+    video_id = record["video_id"]
+    if record["platform"] == "youtube":
+        return f"https://youtu.be/{video_id}"
+    if record["platform"] == "tiktok":
+        return f"https://www.tiktok.com/@{record['channel_handle'].lstrip('@')}/video/{video_id}"
+    return None
 
 
 def video_rates(record: dict, hourly_views: dict[str, float]) -> dict:

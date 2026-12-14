@@ -23,7 +23,7 @@ CATEGORIES = (
     "injection",
 )
 ACTIONS = ("reply", "heart", "pin-candidate", "hide", "ignore", "escalate")
-CAPS = {"youtube": 15, "tiktok": 10, "bluesky": 15, "mastodon": 15}
+CAPS = {"youtube": 15, "tiktok": 10, "instagram": 10, "bluesky": 15, "mastodon": 15}
 FRESH_VIDEO = timedelta(hours=48)
 FORCED = {
     "lead": "escalate",

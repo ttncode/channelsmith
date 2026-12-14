@@ -191,9 +191,11 @@ def add_batch(
     channel_dir: Path, profile: dict, replies: list[dict], *, origin: str, now: datetime
 ) -> Path:
     platform = profile["platform"]
-    cost = {"youtube": f"{len(replies) * REPLY_UNITS} units", "tiktok": "pasted by hand"}.get(
-        platform, "no quota"
-    )
+    cost = {
+        "youtube": f"{len(replies) * REPLY_UNITS} units",
+        "tiktok": "pasted by hand",
+        "instagram": "pasted by hand",
+    }.get(platform, "no quota")
     body = f"{len(replies)} replies on {platform} ({cost}):\n" + "".join(
         f"\n> {reply['quote']}\n  {reply['category']} → {reply['text']}\n" for reply in replies
     )
@@ -265,7 +267,7 @@ def post_replies(
     now: datetime,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict:
-    """Post an approved batch (YouTube) or write its paste sheet (TikTok); never a reply twice.
+    """Post an approved batch (YouTube) or write its paste sheet (TikTok, Instagram); never a reply twice.
 
     Each posted reply is recorded on the item at once, so a run that was stopped resumes with
     the replies not posted yet.
@@ -275,8 +277,8 @@ def post_replies(
         item = approval_queue.read_item(item_path)
         check_postable(channel_md, item, item_path)
         replies = item["payload"]["replies"]
-        if item["payload"]["platform"] == "tiktok":
-            sheet = write_paste_sheet(channel_md.parent, replies, now)
+        if item["payload"]["platform"] in ("tiktok", "instagram"):
+            sheet = write_paste_sheet(channel_md.parent, item["payload"]["platform"], replies, now)
             approval_queue.set_outcome(
                 item_path, "packaged", details={"sheet": str(sheet)}, now=now
             )
@@ -388,8 +390,8 @@ def posting_lock(item_path: Path):
         lock.unlink(missing_ok=True)
 
 
-def write_paste_sheet(channel_dir: Path, replies: list[dict], now: datetime) -> Path:
-    path = channel_dir / "comments" / f"tiktok-replies-{now.date().isoformat()}.md"
+def write_paste_sheet(channel_dir: Path, platform: str, replies: list[dict], now: datetime) -> Path:
+    path = channel_dir / "comments" / f"{platform}-replies-{now.date().isoformat()}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     blocks = [
         f"## {reply['comment_id']}\n\n> {reply.get('quote', '')}\n\n{reply['text']}\n"

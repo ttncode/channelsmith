@@ -1,6 +1,6 @@
 ---
 name: package
-description: Package the owner's finished video for publishing — YouTube title, description, tags and a thumbnail brief scrubbed with humanizer, or the TikTok caption — ready for the weekly approval batch. Use when the owner adds a video, for /channel publish, or when the owner asks to rework a title.
+description: Package the owner's finished video for publishing — YouTube title, description, tags and a thumbnail brief scrubbed with humanizer, or the TikTok or Instagram caption — ready for the weekly approval batch. Use when the owner adds a video, for /channel publish, or when the owner asks to rework a title.
 ---
 
 # Package
@@ -24,6 +24,8 @@ publish_at: 2026-12-01T15:00:00Z   # optional, future
 made_for_kids: false
 ai_disclosure: true        # realistic altered or synthetic content (design §6.1); the owner's answer, never a guess
 thumbnail: thumbnail.png   # optional, relative to the video's folder
+captions: captions.srt     # optional, relative to the video's folder
+captions_language: en      # needed with captions
 playlist_id: PL…           # optional
 ```
 
@@ -38,6 +40,19 @@ allow_stitch: false
 cover_time_s: 1.5
 ai_disclosure: true
 ```
+
+```yaml
+# Instagram Reel
+caption: "…"
+hashtags: [trees]
+share_to_feed: true
+cover_time_s: 1.5
+ai_disclosure: true
+```
+
+The limits are in `${CLAUDE_PLUGIN_ROOT}/platforms/` (one file per platform); a caption and its hashtags count together.
+
+For a video shared from another channel, write this channel's own text from the script: the same words pasted everywhere read as spam to the platforms and to followers of both.
 
 ## YouTube
 
@@ -54,4 +69,4 @@ ai_disclosure: true
 
 Ask the owner whether the video has realistic altered or synthetic content before writing `ai_disclosure`; without their answer, leave the field out so `publish queue` refuses the package.
 
-The owner approves the package with the video in the weekly batch.
+Next: the `preflight` skill. The owner approves the package with the video in the weekly batch.

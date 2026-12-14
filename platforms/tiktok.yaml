@@ -1,0 +1,13 @@
+verified: 2026-12-14
+sources:
+  - https://developers.tiktok.com/doc/content-posting-api-reference-direct-post
+  - https://www.tiktok.com/community-guidelines/en/integrity-authenticity/
+limits:
+  caption_utf16_units: 2200   # caption and hashtags together
+checks:
+  - id: vertical
+    who: code
+    severity: recommended
+    rule: shape
+    value: [vertical]
+    text: The video is vertical.

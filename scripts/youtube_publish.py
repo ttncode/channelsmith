@@ -16,6 +16,7 @@ from providers import ProviderError
 UPLOADS_PER_DAY = 100
 # thumbnails.set and playlistItems.insert each cost 50 units of the daily Data API quota.
 FOLLOW_UP_CALL_UNITS = 50
+CAPTIONS_UNITS = 400
 CLIENT_SECRET = "client_secret.json"
 TOKEN = "youtube.token.json"
 AUTH_HINT = "run `channelsmith auth youtube` in a terminal if the token is missing or expired"
@@ -83,7 +84,34 @@ def upload_video(
     video_id = inserted_id(output)
     extra_calls = sum(1 for field in ("thumbnail", "playlist_id") if package[field])
     record_usage(workspace, bucket="data", units=extra_calls * FOLLOW_UP_CALL_UNITS, now=now)
-    return {"video_id": video_id, "url": f"https://youtu.be/{video_id}"}
+    uploaded = {"video_id": video_id, "url": f"https://youtu.be/{video_id}"}
+    if package.get("captions"):
+        record_usage(workspace, bucket="data", units=CAPTIONS_UNITS, now=now)
+        uploaded["captions"] = upload_captions(
+            video_id, final, package, credentials_dir=credentials_dir, runner=runner
+        )
+    return uploaded
+
+
+def upload_captions(
+    video_id: str, final: Path, package: dict, *, credentials_dir: Path, runner: Runner | None
+) -> str:
+    """`uploaded`, or why not: the video is already up, so a failure here must not fail the post."""
+    argv = [
+        "yutu", "caption", "insert",
+        "--file", str(final.parent / package["captions"]),
+        "--videoId", video_id,
+        "--language", package["captions_language"],
+        "--name", package["captions_language"],
+        "--isAutoSynced=false",
+        "--output", "json",
+        "--yes",
+    ]  # fmt: skip
+    try:
+        run_tool(argv, step="captions", runner=runner, env=yutu_env(credentials_dir))
+    except ToolError as error:
+        return f"not uploaded, add them in YouTube Studio: {error}"
+    return "uploaded"
 
 
 def inserted_id(output: str) -> str:

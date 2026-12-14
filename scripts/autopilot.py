@@ -1,7 +1,7 @@
 """`/channel autopilot on|off`: a marked block of cron jobs that run Claude headless (design §5.1).
 
 Each job first runs `channelsmith autopilot check` (which stops braked channels, §5.2) and then
-`claude -p "/channel <job>"` in the workspace. Headless Claude has no terminal, so nothing it
+`claude -p "/channelsmith:channel <job>"` in the workspace. Headless Claude has no terminal, so nothing it
 runs can approve: approvals stay with the owner. The early comment pass runs every 15 minutes
 but only starts Claude when a video reached +45 min or +4 h since going live.
 """
@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import yaml
+from launcher import plugin_root_in_shell
 from snapshot import format_instant, parse_instant
 
 AUTOPILOT_ENV = "CHANNELSMITH_AUTOPILOT"
@@ -24,10 +25,12 @@ MARK_END = "# <<< channelsmith autopilot <<<"
 JOBS = (
     ("0 8 * * *", "daily", ""),
     ("0 */12 * * *", "snapshots", ""),
-    ("*/15 * * * *", "early", "engage due --exit-code --claim"),
+    ("5-59/15 * * * *", "early", "engage due --exit-code --claim"),
     ("0 9 * * 0", "weekly", ""),
     ("0 7 1 * *", "monthly", ""),
 )
+# A once-a-day job waits for a running one; the early pass just tries again 15 minutes later.
+LOCK_WAIT_SECONDS = 3600
 EARLY_PASSES = (
     ("early-45", timedelta(minutes=45), timedelta(hours=4)),
     ("early-4h", timedelta(hours=4), timedelta(hours=24)),
@@ -42,10 +45,7 @@ def run_crontab(argv: list[str], input: str | None = None) -> subprocess.Complet
 
 
 def cron_block(workspace: Path, plugin_root: Path) -> str:
-    cli = (
-        f"uv run --quiet --project {shlex.quote(str(plugin_root))} "
-        f"python {shlex.quote(str(plugin_root / 'scripts' / 'channelsmith.py'))}"
-    )
+    cli = 'uv run --quiet --project "$PLUGIN" python "$PLUGIN/scripts/channelsmith.py"'
     start = f"--start {shlex.quote(str(workspace))}"
     state = workspace / ".channelsmith"
     lock, log = (
@@ -55,11 +55,16 @@ def cron_block(workspace: Path, plugin_root: Path) -> str:
     # cron's PATH is /usr/bin:/bin; uv and claude usually live elsewhere, so the installer's PATH goes in.
     lines = [MARK_BEGIN, f"PATH={os.environ.get('PATH', '/usr/bin:/bin')}"]
     for schedule, job, gate in JOBS:
-        steps = [f"cd {shlex.quote(str(workspace))}", f"{cli} autopilot check {start} >/dev/null"]
-        steps += [f"{cli} {gate} {start} >/dev/null"] if gate else []
-        steps.append(
-            f"{AUTOPILOT_ENV}=1 flock -n {lock} claude -p {shlex.quote(f'/channel {job}')} >> {log} 2>&1"
-        )
+        # The gate claims the pass, so it runs only once the lock is held: a busy lock claims nothing.
+        claude = f"{AUTOPILOT_ENV}=1 claude -p {shlex.quote(f'/channelsmith:channel {job}')}"
+        gated = f"{cli} {gate} {start} >/dev/null && {claude}" if gate else claude
+        wait = "-n" if gate else f"-w {LOCK_WAIT_SECONDS}"
+        steps = [
+            f"export PLUGIN={plugin_root_in_shell(plugin_root)}",
+            f"cd {shlex.quote(str(workspace))}",
+            f"{cli} autopilot check {start} >/dev/null",
+            f"flock {wait} {lock} sh -c {shlex.quote(gated)} >> {log} 2>&1",
+        ]
         lines.append(f"{schedule} {' && '.join(steps)}")
     return "\n".join([*lines, MARK_END]) + "\n"
 

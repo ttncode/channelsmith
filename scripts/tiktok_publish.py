@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
+from package import post_text
 from tools import Runner, ffmpeg_argv, run_tool
 
 from providers import ProviderError
@@ -31,14 +32,19 @@ Http = Callable[..., tuple[int, dict, bytes]]
 
 
 def write_package(
-    channel_dir: Path, idea_id: str, final: Path, package: dict, *, runner: Runner | None = None
+    channel_dir: Path,
+    idea_id: str,
+    final: Path,
+    package: dict,
+    *,
+    platform: str = "tiktok",
+    runner: Runner | None = None,
 ) -> Path:
-    """Write `queue/tiktok-<idea-id>/` for the owner to post: video, caption, cover and checklist."""
-    folder = channel_dir / "queue" / f"tiktok-{idea_id}"
+    """Write `queue/<platform>-<idea-id>/` for the owner to post: video, caption, cover, checklist."""
+    folder = channel_dir / "queue" / f"{platform}-{idea_id}"
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(final, folder / "video.mp4")
-    hashtags = " ".join(f"#{tag.lstrip('#')}" for tag in package["hashtags"])
-    (folder / "caption.txt").write_text(f"{package['caption']}\n\n{hashtags}\n", encoding="utf-8")
+    (folder / "caption.txt").write_text(f"{post_text(package)}\n", encoding="utf-8")
     cover = ffmpeg_argv(
         "-ss",
         str(package["cover_time_s"]),
@@ -49,8 +55,25 @@ def write_package(
         str(folder / "cover.jpg"),
     )
     run_tool(cover, step="cover", runner=runner)
-    (folder / "checklist.md").write_text(checklist(idea_id, package), encoding="utf-8")
+    steps = instagram_checklist if platform == "instagram" else checklist
+    (folder / "checklist.md").write_text(steps(idea_id, package), encoding="utf-8")
     return folder
+
+
+def instagram_checklist(idea_id: str, package: dict) -> str:
+    lines = [
+        f"# Post {idea_id} as an Instagram Reel",
+        "",
+        "- [ ] New post → Reel → `video.mp4` (no watermark of another app).",
+        "- [ ] Paste `caption.txt`; pick `cover.jpg` as the cover.",
+        f"- [ ] Also share to feed: {'yes' if package['share_to_feed'] else 'no'}.",
+    ]
+    if package["ai_disclosure"]:
+        lines.append("- [ ] Turn on the AI label.")
+    lines.append(
+        f"- [ ] After posting: `channelsmith publish record {idea_id} --url <reel url> --video-id <id in the url>`."
+    )
+    return "\n".join(lines) + "\n"
 
 
 def checklist(idea_id: str, package: dict) -> str:

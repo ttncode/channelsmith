@@ -8,11 +8,11 @@ writes `analytics/dropoffs-<week>.md` for the curves no earlier report covered, 
 
 import csv
 import json
-import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from dropoffs import find_dropoffs, median_curve
+from ideas import IDEA_ID
 from metrics import video_format
 from package import format_timestamp
 from snapshot import parse_instant
@@ -23,7 +23,6 @@ CURVE_AGE = timedelta(days=7)
 CURVE_COLUMNS = ("elapsedVideoTimeRatio", "audienceWatchRatio", "relativeRetentionPerformance")
 NO_LABEL = "  label:"
 WAITING = "Waiting (judged on a later run):"
-IDEA_ID = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*")
 
 
 def pull_week(channel_dir: Path, client, *, week: str, now: datetime) -> dict:
@@ -65,7 +64,7 @@ def pull_curves(channel_dir: Path, client, now: datetime) -> dict:
 def curve_skip_reason(record: dict, now: datetime) -> str | None:
     if not VIDEO_ID.fullmatch(str(record.get("video_id"))):
         return "not a YouTube video id"
-    if not IDEA_ID.fullmatch(str(record.get("idea_id"))):
+    if not IDEA_ID.fullmatch(str(record.get("idea_id") or "")):
         return "no idea id in its publish record"
     duration_s = recorded_seconds(record)
     if duration_s is None:
@@ -113,7 +112,7 @@ def write_dropoffs(channel_dir: Path, *, week: str, now: datetime) -> dict:
     records = {
         str(record.get("video_id")): record
         for record in published_videos(channel_dir, "youtube", now)
-        if IDEA_ID.fullmatch(str(record.get("idea_id")))
+        if IDEA_ID.fullmatch(str(record.get("idea_id") or ""))
     }
     curves = {
         csv_path.stem: read_curve(csv_path)

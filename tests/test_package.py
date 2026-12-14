@@ -117,3 +117,25 @@ def test_youtube_field_limits(tmp_path, change, field):
 def test_tiktok_field_limits(tmp_path, change, field):
     with pytest.raises(ValueError, match=field):
         read_package(package_file(tmp_path, {**TIKTOK, **change}), platform="tiktok", now=NOW)
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"description": "a <b>"}, "description"),
+        ({"tags": ["x" * 249, "y" * 251]}, "tags add up to 501"),
+        ({"tags": ["a b" * 83, "y" * 249]}, "tags add up to 501"),
+        ({"captions": "en.srt"}, "captions_language"),
+        ({"captions": "../en.srt", "captions_language": "en"}, "captions"),
+    ],
+)
+def test_youtube_limits_from_the_platform_file(tmp_path, change, field):
+    data = {"title": "T", "category_id": 27, "ai_disclosure": False, **change}
+    with pytest.raises(ValueError, match=field):
+        read_package(package_file(tmp_path, data), platform="youtube", now=NOW)
+
+
+def test_vietnamese_titles_count_characters_not_bytes(tmp_path):
+    data = {"title": "ế" * 100, "category_id": 27, "ai_disclosure": False}
+
+    assert read_package(package_file(tmp_path, data), platform="youtube", now=NOW)["title"]

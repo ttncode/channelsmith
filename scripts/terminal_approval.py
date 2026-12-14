@@ -8,6 +8,7 @@ posting needs that record.
 
 import io
 import re
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
@@ -41,16 +42,30 @@ def open_terminal() -> TextIO:
     except OSError:
         raise ValueError(
             "this needs the owner, in your own terminal: run "
-            '`uv run --project "<plugin>" python "<plugin>/scripts/channelsmith.py" <command>` there, '
+            "`channelsmith <command>` there (or, without the launcher, "
+            '`uv run --project "<plugin>" python "<plugin>/scripts/channelsmith.py" <command>`), '
             "where <command> is `approve`, `consent faq-replies`, `brake clear`, `auth bluesky` "
             "or `auth mastodon`"
         ) from None
 
 
-def approve_interactively(items: list[dict], *, tty: TextIO, now: datetime) -> list[dict]:
-    """Ask the owner about each item; returns each item's path and resulting status."""
+def approve_interactively(
+    items: list[dict],
+    *,
+    tty: TextIO,
+    now: datetime,
+    already_covered: Callable[[dict], bool] = lambda item: False,
+) -> list[dict]:
+    """Ask the owner about each item; returns each item's path and resulting status.
+
+    `already_covered` says that a batch approved a moment ago covers the item, so it is not
+    asked about a second time.
+    """
     results = []
     for number, item in enumerate(items, 1):
+        if already_covered(item):
+            results.append({"path": item["path"], "status": "approved by its batch"})
+            continue
         show(tty, number, len(items), item)
         results.append(ask(tty, item, now))
     return results
@@ -58,7 +73,11 @@ def approve_interactively(items: list[dict], *, tty: TextIO, now: datetime) -> l
 
 def show(tty: TextIO, number: int, total: int, item: dict) -> None:
     title = one_printable_line(str(item["title"]))
-    lines = [f"\n[{number}/{total}] {item['kind']}: {title}", printable(what_will_happen(item))]
+    channel = one_printable_line(Path(item["path"]).parent.parent.name)
+    lines = [
+        f"\n[{number}/{total}] {channel} · {item['kind']}: {title}",
+        printable(what_will_happen(item)),
+    ]
     lines += [
         f"  {index}. {one_printable_line(str(option))}"
         for index, option in enumerate(item.get("options") or [], 1)
@@ -107,7 +126,17 @@ def what_will_happen(item: dict) -> str:
     return str(item.get("body", "")).rstrip()
 
 
+CARD_FIELDS = ("title", "caption", "privacy", "privacy_level", "publish_at", "tags", "hashtags")
+CARD_FIELDS += ("description", "ai_disclosure")
+
+
 def publish_card(payload: dict) -> str:
+    confirms = (payload.get("preflight") or {}).get("owner_confirms", [])
+    return "\n".join([*publish_lines(payload), *confirm_lines(confirms)])
+
+
+def publish_lines(payload: dict) -> list[str]:
+    """Everything that will be posted, from the payload the approval is bound to."""
     package = payload.get("package") or {}
     privacy = package.get("privacy") or package.get("privacy_level")
     lines = [
@@ -116,17 +145,36 @@ def publish_card(payload: dict) -> str:
         f"privacy: {privacy}",
         f"publish at: {package.get('publish_at') or 'on upload'}",
         f"tags: {', '.join(package.get('tags') or package.get('hashtags') or [])}",
-        f"description: {str(package.get('description', ''))[:200]}",
+        f"description: {package.get('description', '')}",
         f"AI disclosure: {'yes' if package.get('ai_disclosure') else 'no'}",
         f"length: {payload.get('duration_s')} s",
         f"file: {payload.get('video')}",
     ]
-    return "\n".join(lines)
+    lines += [
+        f"{field.replace('_', ' ')}: {value}"
+        for field, value in package.items()
+        if field not in CARD_FIELDS and value not in (None, "")
+    ]
+    return [*lines, *preflight_lines(payload.get("preflight"))]
+
+
+def preflight_lines(preflight: dict | None) -> list[str]:
+    """What the owner must know before approving: what was skipped and what could be better."""
+    if preflight is None:
+        return ["preflight: not run, queued before the check existed"]
+    return [
+        *(f"preflight skipped: {line}" for line in preflight.get("waived", [])),
+        *(f"preflight advice: {line}" for line in preflight.get("advice", [])),
+    ]
+
+
+def confirm_lines(texts: list[str]) -> list[str]:
+    return ["By approving you confirm:", *(f"- {text}" for text in texts)] if texts else []
 
 
 def batch_card(entries: list) -> str:
     """Each item the batch approves, read now, and flagged when it differs from what was batched."""
-    lines = []
+    lines, confirms = [], {}
     for entry in entries:
         path = Path(str(entry.get("path") if isinstance(entry, dict) else entry))
         try:
@@ -134,15 +182,17 @@ def batch_card(entries: list) -> str:
         except (OSError, ValueError):
             lines.append(f"- MISSING {path}")
             continue
-        package = (item.get("payload") or {}).get("package") or {}
-        privacy = package.get("privacy") or package.get("privacy_level")
+        payload = item.get("payload") or {}
         same = isinstance(entry, dict) and entry.get("payload_sha256") == payload_digest(
             item.get("payload")
         )
         flag = "" if same else "  CHANGED since it was batched: reject this batch"
-        disclosure = "yes" if package.get("ai_disclosure") else "no"
-        lines.append(f"- {item.get('title')} — {privacy}, AI disclosure: {disclosure}{flag}")
-    return "\n".join(lines)
+        lines.append(f"- {payload.get('idea_id')}{flag}")
+        lines += [f"  {line}" for line in "\n".join(publish_lines(payload)).split("\n")]
+        confirms |= dict.fromkeys((payload.get("preflight") or {}).get("owner_confirms", []))
+    lines.append("Approving posts all of them. To leave one out: reject this, reject that one,")
+    lines.append("then batch the rest again.")
+    return "\n".join([*lines, *confirm_lines(list(confirms))])
 
 
 def ask(tty: TextIO, item: dict, now: datetime) -> dict:

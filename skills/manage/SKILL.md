@@ -23,8 +23,8 @@ One YAML file per action. Leave out a field to keep its current value.
 
 | `action` | Needs | May change |
 |---|---|---|
-| `channel-update` | `channel_id` | `description` (up to 1,000 bytes), `keywords` (a list), `country` (`"US"`), `default_language` (`"en"`) |
-| `video-update` | `video_id` | `title` (one line, up to 100 bytes), `description` (up to 5,000 bytes), `tags` (a list), `category_id` (a number), `privacy` (`private`, `unlisted`, `public`), `playlist_id` (also adds the video to that playlist) |
+| `channel-update` | `channel_id` | `description` (up to 1,000 characters), `keywords` (a list), `country` (`"US"`), `default_language` (`"en"`) |
+| `video-update` | `video_id` | `title` (one line, up to 100 characters), `description` (up to 5,000 characters), `tags` (a list), `category_id` (a number), `privacy` (`private`, `unlisted`, `public`), `playlist_id` (also adds the video to that playlist) |
 | `video-like` | `video_id` (one video), `rating` (`like`, or `none` to undo) | — |
 | `playlist-create` | `channel_id`, `title`, `privacy` | `description` |
 | `playlist-add` | `channel_id`, `playlist_id`, `video_id` | — |

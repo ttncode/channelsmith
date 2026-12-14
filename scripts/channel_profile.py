@@ -15,7 +15,7 @@ DEFAULTS = {
 }
 
 CHOICES = {
-    "platform": {"youtube", "tiktok", "bluesky", "mastodon"},
+    "platform": {"youtube", "tiktok", "instagram", "bluesky", "mastodon"},
     "presentation": {"faceless", "on-camera", "hybrid"},
     "auto_approve.publish": {"after-batch", "never"},
     "notify": {"slack", "ntfy", "none"},
@@ -27,7 +27,7 @@ REPLY_KINDS = {"faq"}
 TIKTOK_ACCOUNT_TYPES = {"personal", "business"}
 LANGUAGE_PATTERN = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 REGION_PATTERN = re.compile(r"[A-Z]{2}")
-VIDEO_PLATFORMS = ("youtube", "tiktok")
+VIDEO_PLATFORMS = ("youtube", "tiktok", "instagram")
 SOCIAL_PLATFORMS = ("bluesky", "mastodon")
 # The token goes to this host: a plain DNS name only, no IP address, port, path or user info.
 INSTANCE_PATTERN = re.compile(

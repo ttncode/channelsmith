@@ -1,0 +1,37 @@
+# One file per platform: its limits (package.py reads them) and its preflight checks.
+verified: 2026-12-14
+sources:
+  - https://developers.google.com/youtube/v3/docs/videos
+  - https://support.google.com/youtube/answer/12779649
+  - https://support.google.com/youtube/answer/14328491
+limits:
+  title_characters: 100
+  description_characters: 5000
+  tags_characters: 500        # separators count, and a tag with a space counts 2 more
+checks:
+  - id: short-shape
+    who: code
+    severity: required
+    rule: shape
+    value: [vertical, square]
+    formats: [short]
+    text: A video of 180 s or less is vertical or square, so YouTube treats it as a Short.
+  - id: long-shape
+    who: code
+    severity: recommended
+    rule: shape
+    value: [landscape]
+    formats: [long]
+    text: A long video is landscape.
+  - id: thumbnail
+    who: code
+    severity: required
+    rule: has_thumbnail
+    formats: [long]
+    text: package.yaml names a thumbnail file that exists.
+  - id: captions
+    who: code
+    severity: recommended
+    rule: has_captions
+    formats: [long]
+    text: package.yaml names a captions file that exists.

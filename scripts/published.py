@@ -7,11 +7,11 @@ from datetime import datetime
 from pathlib import Path
 
 import approval_queue
+import ideas
 import yaml
 from snapshot import format_instant
 
 LOG = "publish-log.md"
-OWNER_POSTED_FROM = ("packaged", "inboxed")
 
 
 def record_publication(
@@ -28,30 +28,50 @@ def record_publication(
     where = details.get("url") or details.get("package") or details.get("publish_id") or ""
     with (folder / LOG).open("a", encoding="utf-8") as log:
         log.write(f"- {format_instant(now)} {platform} {idea_id} {status} {where}\n")
+    if status == "published":
+        ideas.mark_published(channel_dir, idea_id)
     return path
 
 
 def record_owner_post(
-    channel_dir: Path, idea_id: str, *, url: str, video_id: str, now: datetime
+    channel_dir: Path,
+    idea_id: str,
+    *,
+    platform: str,
+    url: str,
+    video_id: str,
+    now: datetime,
+    published_at: datetime | None = None,
+    duration_s: float | None = None,
+    sha256: str | None = None,
 ) -> Path:
-    """The owner posted a packaged or inboxed TikTok: record its URL, id and go-live time.
+    """The owner posted this video themselves: record its URL, id and go-live time.
 
-    Raises LookupError when the idea was never packaged or published.
+    `published_at` is when it went live (default: now). Recording the same video id again
+    corrects an earlier record. Raises LookupError when the channel has neither a record nor a
+    `videos/<idea-id>/` folder for the idea, ValueError for a go-live time in the future or an
+    idea already published as another video.
     """
     path = channel_dir / "published" / f"{idea_id}.yaml"
-    if not path.is_file():
-        raise LookupError(f"no publish record for {idea_id}: package or publish it first")
-    record = read_record(path)
-    if record.get("status") not in OWNER_POSTED_FROM:
-        raise ValueError(
-            f"{idea_id} is {record.get('status')}: only packaged or inboxed posts are recorded"
-        )
+    if not path.is_file() and not (channel_dir / "videos" / idea_id).is_dir():
+        raise LookupError(f"no publish record and no videos/{idea_id}/ folder: check the idea id")
+    if published_at and published_at > now:
+        raise ValueError(f"--published-at {format_instant(published_at)} is in the future")
+    record = read_record(path) if path.is_file() else {}
+    if record.get("status") == "published" and str(record.get("video_id")) != video_id:
+        raise ValueError(f"{idea_id} is already published as {record.get('video_id')}")
+
+    go_live_at = format_instant(published_at) if published_at else record.get("go_live_at")
+    details = {"url": url, "video_id": video_id, "go_live_at": go_live_at or format_instant(now)}
+    if duration_s and "duration_s" not in record:
+        details["duration_s"] = duration_s
+    if sha256 and "sha256" not in record:
+        details["sha256"] = sha256
     mark_queue_item_posted(channel_dir, idea_id, url=url, now=now)
-    details = {"url": url, "video_id": video_id, "go_live_at": format_instant(now)}
     return record_publication(
         channel_dir,
         idea_id,
-        platform=record["platform"],
+        platform=record.get("platform", platform),
         status="published",
         details=details,
         now=now,
@@ -62,8 +82,13 @@ def mark_queue_item_posted(channel_dir: Path, idea_id: str, *, url: str, now: da
     for item in approval_queue.items(channel_dir, kind="publish"):
         if (item.get("payload") or {}).get("idea_id") == idea_id and item[
             "status"
-        ] in OWNER_POSTED_FROM:
+        ] in approval_queue.OWNER_POSTABLE:
             approval_queue.mark_posted(Path(item["path"]), url=url, now=now)
+
+
+def is_published(channel_dir: Path, idea_id: str) -> bool:
+    path = channel_dir / "published" / f"{idea_id}.yaml"
+    return path.is_file() and read_record(path).get("status") == "published"
 
 
 def read_record(path: Path) -> dict:

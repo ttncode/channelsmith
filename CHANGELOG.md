@@ -4,6 +4,25 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- `script`: a sourced brief, a separate reviewer, a check against copied wording and the owner's approval before production.
+- `preflight`: file, platform, brand and channel checks; `publish queue` refuses a video with an open or failed required check. **A video queued after this update needs its reviewer checks answered first.**
+- Instagram channels, as a ready-to-post folder; checks for YouTube Shorts.
+- `share` copies one video to another channel of the same brand, `overview` shows all channels with a calendar and clashes, `lessons` records what a post taught at 48 hours and 28 days.
+- `launcher install` for a short `channelsmith` command, `rename` for a changed handle, `queue list --status`, `ideas add --series` and `--id`, and captions upload to YouTube.
+- `publish record` takes `--published-at`, works for a video posted without the queue, and corrects an earlier record.
+
+### Fixed
+
+- Autopilot started an unknown command and named one plugin version, so it stopped after an update. Run `autopilot on` once to replace the old block.
+- `approve` asked again about every item of a batch just approved, and showed nothing when no channel was chosen.
+- An idea whose video is live stayed open, and could be queued again.
+- Titles and descriptions of managed videos were counted in bytes, so Vietnamese text was refused early; TikTok's caption limit left out the hashtags.
+- Ids and file names dropped Vietnamese letters instead of their accents.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
@@ -19,5 +38,6 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 - Autopilot: scheduled passes for the steps above, with a safety brake that stops on any policy, quota or token error.
 - Owner approval for every public action: an item posts only after `channelsmith approve` in your own terminal, and a hook stops the agent from editing the queue, the decision records or the token files.
 
-[Unreleased]: https://github.com/ttncode/channelsmith/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ttncode/channelsmith/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ttncode/channelsmith/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ttncode/channelsmith/releases/tag/v0.1.0

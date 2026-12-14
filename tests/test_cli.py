@@ -629,6 +629,14 @@ def video_length(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def preflight_passed(monkeypatch):
+    """What the preflight checks is tested in test_preflight.py."""
+    monkeypatch.setattr(
+        publish, "run_preflight", lambda *a, **k: {"idea_id": a[1], "ready": True, "results": []}
+    )
+
+
 def ready_to_publish(root):
     channel = channel_dir(root)
     idea = "2026-12-01-trees"
@@ -654,7 +662,10 @@ def test_publish_queue_batch_run(workspace, capsys, monkeypatch):
     batch = output(capsys)["path"]
     monkeypatch.setattr(channelsmith, "open_terminal", lambda: OwnerTerminal("y"))
     run(capsys, "approve", "--start", start)
-    assert output(capsys)["results"][0]["path"] == batch
+    assert output(capsys)["results"] == [
+        {"path": batch, "status": "approved", "choice": None},
+        {"path": item, "status": "approved by its batch"},
+    ]
 
     assert run(capsys, "publish", "run", "--all", "--start", start) == 0
     result = output(capsys)

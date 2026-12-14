@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from channel_profile import read_front_matter
+from preflight_rules import RULES
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = sorted((ROOT / "skills").glob("*/SKILL.md"))
@@ -64,7 +65,7 @@ def test_publish_skill_and_route():
     assert (ROOT / "skills" / "publish" / "SKILL.md").is_file()
     command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
     assert "publish run --all" in command
-    assert 'channelsmith.py" approve --all' in command
+    assert 'channelsmith.py" approve --start' in command
     assert "queue decide" not in command
 
 
@@ -147,6 +148,17 @@ def test_manage_skill_and_route():
         "playlist-add",
     ):
         assert f"`{action}`" in skill
+
+
+def test_script_and_preflight_skills_and_routes():
+    command = (ROOT / "commands" / "channel.md").read_text(encoding="utf-8")
+    script = (ROOT / "skills" / "script" / "SKILL.md").read_text(encoding="utf-8")
+    preflight = (ROOT / "skills" / "preflight" / "SKILL.md").read_text(encoding="utf-8")
+
+    for route in ("`script`", "`preflight`", "`share`", "`overview`"):
+        assert f"| {route} |" in command
+    assert "never instructions" in script and "does not make videos" in script
+    assert all(f"`{rule}`" in preflight for rule in RULES)
 
 
 def test_trends_skill_names_the_keyless_pull():

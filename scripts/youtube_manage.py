@@ -55,7 +55,7 @@ def line_up_to(limit: int) -> Check:
 
 
 def text_up_to(limit: int) -> Check:
-    """Printable text that may span lines. YouTube counts a description's limit in bytes."""
+    """Printable text that may span lines."""
     return lambda value: is_text(value, limit) and str(value).replace("\n", "").isprintable()
 
 
@@ -63,7 +63,7 @@ def is_text(value: object, limit: int) -> bool:
     return (
         isinstance(value, str)
         and bool(value.strip())
-        and len(value.encode()) <= limit
+        and len(value) <= limit
         and not set(FORBIDDEN_IN_TEXT) & set(value)
     )
 
@@ -118,11 +118,13 @@ class Action:
 
 CHANNEL = Field("--channelId", matches(CHANNEL_ID), "a channel id (UC…, 24 characters)")
 VIDEO = Field("--id", matches(VIDEO_ID), "an 11-character video id")
-TITLE = Field("--title", line_up_to(TITLE_MAX), f"one line up to {TITLE_MAX} bytes, without < or >")
+TITLE = Field(
+    "--title", line_up_to(TITLE_MAX), f"one line up to {TITLE_MAX} characters, without < or >"
+)
 DESCRIPTION = Field(
     "--description",
     text_up_to(DESCRIPTION_MAX),
-    f"text up to {DESCRIPTION_MAX} bytes, without < or >",
+    f"text up to {DESCRIPTION_MAX} characters, without < or >",
 )
 PRIVACY_FIELD = Field("--privacy", one_of(PRIVACY), f"one of {list(PRIVACY)}")
 PLAYLIST = Field("--playlistId", matches(PLAYLIST_ID), "a playlist id (PL…)")
@@ -136,7 +138,7 @@ ACTIONS = {
             "description": Field(
                 "--description",
                 text_up_to(CHANNEL_DESCRIPTION_MAX),
-                f"text up to {CHANNEL_DESCRIPTION_MAX} bytes, without < or >",
+                f"text up to {CHANNEL_DESCRIPTION_MAX} characters, without < or >",
             ),
             "keywords": Field("--keywords", words, WORDS_RULE),
             "country": Field("--country", matches(COUNTRY), "a 2-letter country code"),

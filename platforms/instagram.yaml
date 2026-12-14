@@ -1,0 +1,38 @@
+verified: 2026-12-14
+sources:
+  - https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media
+limits:
+  caption_utf16_units: 2200   # caption and hashtags together
+  hashtags: 30
+  mentions: 20
+checks:
+  - id: reel-min-length
+    who: code
+    severity: blocker
+    rule: min_seconds
+    value: 3
+    text: A Reel is at least 3 seconds.
+  - id: reel-max-length
+    who: code
+    severity: blocker
+    rule: max_seconds
+    value: 900
+    text: A Reel is at most 15 minutes.
+  - id: reel-size
+    who: code
+    severity: blocker
+    rule: max_megabytes
+    value: 300
+    text: The file is at most 300 MB.
+  - id: reel-codec
+    who: code
+    severity: required
+    rule: video_codec
+    value: [h264, hevc]
+    text: The video is H.264 or HEVC.
+  - id: vertical
+    who: code
+    severity: recommended
+    rule: shape
+    value: [vertical]
+    text: The video is vertical (9:16 recommended).

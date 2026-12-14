@@ -23,6 +23,12 @@ Every number in the review comes from these commands. Never estimate, round diff
   - `countries-<week>.csv` with columns `country,share_pct` (ISO codes, e.g. `US`)
 - CTR and impressions are not in the Analytics API (only in the bulk Reporting API, not built). Say so instead of guessing them.
 
+- **Instagram** sends no numbers here: the owner reads them in the app, and `lessons add` keeps them.
+
+### Lessons at 48 hours and 28 days
+
+`channelsmith lessons list` names each post old enough to judge. For each, take the views from a snapshot or ask the owner to read them in the app, then `channelsmith lessons add <idea-id> --stage 48h|28d --views <number> --lesson "<one line: what the hook, topic or length did>"`. Compare with this channel's own earlier posts of the same age only, and call it a guess until three posts agree.
+
 ## 2. Drop-offs (YouTube long videos)
 
 `channelsmith analyze dropoffs --week YYYY-Www` adds to `analytics/dropoffs-<week>.md` every curve no report covered yet, whenever it was pulled; sections and labels already in the file are kept, so re-running is safe. Each drop gives its time and how far the curve fell against the channel's median. A curve that cannot be judged yet (fewer than 3 other long videos with a curve, or no length in its publish record) is listed under "Waiting" and judged on a later run. A video published before the plugin recorded lengths waits until the owner adds `duration_s: <seconds>` to `published/<idea-id>.yaml`.
