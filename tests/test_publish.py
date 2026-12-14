@@ -44,6 +44,14 @@ def video_length(monkeypatch):
     monkeypatch.setattr(publish, "default_probe", ffprobe_ok)
 
 
+@pytest.fixture(autouse=True)
+def preflight_passed(monkeypatch):
+    """What the preflight checks is tested in test_preflight.py."""
+    monkeypatch.setattr(
+        publish, "run_preflight", lambda *a, **k: {"idea_id": a[1], "ready": True, "results": []}
+    )
+
+
 def make_ready(tmp_path, *, platform="youtube", publish="after-batch", idea=IDEA):
     root = tmp_path / "channels"
     init_workspace(root)
@@ -172,7 +180,12 @@ def test_tiktok_package_then_owner_post(tmp_path, home):
     assert result["status"] == "packaged"
     assert (channel_md.parent / "queue" / f"tiktok-{IDEA}" / "checklist.md").is_file()
     record_owner_post(
-        channel_md.parent, IDEA, url="https://tiktok.com/@acme/video/9", video_id="9", now=NOW
+        channel_md.parent,
+        IDEA,
+        platform="tiktok",
+        url="https://tiktok.com/@acme/video/9",
+        video_id="9",
+        now=NOW,
     )
     record = yaml.safe_load(
         (channel_md.parent / "published" / f"{IDEA}.yaml").read_text(encoding="utf-8")
@@ -183,7 +196,7 @@ def test_tiktok_package_then_owner_post(tmp_path, home):
 
 def test_owner_post_for_unknown_idea(tmp_path):
     with pytest.raises(LookupError, match="nope"):
-        record_owner_post(tmp_path, "nope", url="u", video_id="1", now=NOW)
+        record_owner_post(tmp_path, "nope", platform="tiktok", url="u", video_id="1", now=NOW)
 
 
 def test_an_item_that_only_says_approved_does_not_publish(tmp_path, home):
@@ -318,6 +331,30 @@ def test_video_changed_after_approval_is_refused(tmp_path, home):
         run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
 
 
+def test_thumbnail_swapped_after_approval_is_refused(tmp_path, home):
+    channel_md = make_ready(tmp_path, publish="never")
+    folder = channel_md.parent / "videos" / IDEA
+    (folder / "t.png").write_bytes(b"approved")
+    package = {**YOUTUBE_PACKAGE, "thumbnail": "t.png"}
+    (folder / "package.yaml").write_text(yaml.safe_dump(package), encoding="utf-8")
+    item_path = queue_publish(channel_md, IDEA, now=NOW)
+    approve(item_path)
+    (folder / "t.png").write_bytes(b"swapped")
+
+    with pytest.raises(ValueError, match=r"t\.png changed"):
+        run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
+
+
+def test_an_unpinned_thumbnail_from_an_older_version_is_refused():
+    from publish import check_still_valid
+
+    video = Path(__file__)
+    payload = {"video": str(video), "duration_s": 1, "sha256": publish.sha256(video)}
+    with pytest.raises(ValueError, match="queue it again"):
+        check_still_valid({**payload, "package": {"thumbnail": "t.png"}}, NOW)
+    check_still_valid({**payload, "package": {}}, NOW)
+
+
 def test_item_being_published_elsewhere_is_refused(tmp_path, home):
     channel_md = make_ready(tmp_path, publish="never")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
@@ -397,19 +434,21 @@ def test_owner_post_marks_the_queue_item_published(tmp_path, home):
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     run_publish(channel_md, item_path, runner=ffmpeg, now=NOW)
-    record_owner_post(channel_md.parent, IDEA, url="u", video_id="9", now=NOW)
+    record_owner_post(channel_md.parent, IDEA, platform="tiktok", url="u", video_id="9", now=NOW)
 
     assert read_item(item_path)["status"] == "published"
 
 
-def test_owner_post_refused_for_youtube(tmp_path, home):
+def test_owner_post_refused_for_another_video_of_the_same_idea(tmp_path, home):
     channel_md = make_ready(tmp_path, publish="never")
     item_path = queue_publish(channel_md, IDEA, now=NOW)
     approve(item_path)
     run_publish(channel_md, item_path, runner=yutu_ok, now=NOW)
 
-    with pytest.raises(ValueError, match="packaged or inboxed"):
-        record_owner_post(channel_md.parent, IDEA, url="u", video_id="9", now=NOW)
+    with pytest.raises(ValueError, match="already published as vid1"):
+        record_owner_post(
+            channel_md.parent, IDEA, platform="tiktok", url="u", video_id="9", now=NOW
+        )
 
 
 def test_braked_channel_publishes_nothing(tmp_path, home):

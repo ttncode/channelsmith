@@ -11,7 +11,9 @@ Every `channelsmith …` line means:
 uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/channelsmith.py" …
 ```
 
-The phase lives in the front matter of the channel's `launch-checklist.md` (`phase: P0`). `channelsmith status` reads it. Create the file from `${CLAUDE_PLUGIN_ROOT}/templates/launch-checklist.md` the first time.
+The phase lives in the front matter of the channel's `launch-checklist.md` (`phase: P0`). `channelsmith status` reads it, and says at least P4 once a video is live. `channelsmith init` creates the file with the platform's own steps; for an older channel without one, copy them from `${CLAUDE_PLUGIN_ROOT}/templates/launch-checklist.md`.
+
+**A channel that already exists** (it has videos, a brand or a niche) does not start at P0. Ask the owner what is settled, write it into `niche.md` and `brand.md` in their words, set `phase:` to the first gate that is not met, and record each earlier post that matters: create `videos/<idea-id>/` (put its `video.mp4` there if you have it), then `channelsmith publish record <idea-id> --url … --video-id … --published-at …`.
 
 A phase moves on only when every gate item is met and the owner approved its decision. Then set `phase:` to the next phase and say so.
 
@@ -19,7 +21,7 @@ A phase moves on only when every gate item is met and the owner approved its dec
 |---|---|---|---|
 | P0 Niche | 3+ outliers from channels under 50k subs; a backlog of 50 topics; RPM tier known; sensitive-topic check passed | Agent researches, owner picks (H1) | `brands/<brand>/niche.md` |
 | P1 Brand | One-line positioning; name and handles free; bio ≤ 80 chars; avatar and banner; voice profile | Agent drafts, owner approves (H2) | `brands/<brand>/brand.md` |
-| P2 Accounts | YouTube: Brand Account, phone verification, 2FA, upload and AI defaults. TikTok: Personal account with its own email and phone. Bluesky: an app password, saved with `channelsmith auth bluesky` in the owner's terminal. Mastodon: an access token (Preferences → Development, scopes `read:accounts read:notifications read:statuses write:statuses`), saved with `channelsmith auth mastodon`. OAuth or API key connected; `channelsmith doctor` passes | **Owner only** (H3, H4) | `channel.md`, `launch-checklist.md` |
+| P2 Accounts | YouTube: Brand Account, phone verification, 2FA, upload and AI defaults. TikTok: Personal account with its own email and phone. Instagram: a professional account. Bluesky: an app password, saved with `channelsmith auth bluesky` in the owner's terminal. Mastodon: an access token (Preferences → Development, scopes `read:accounts read:notifications read:statuses write:statuses`), saved with `channelsmith auth mastodon`. OAuth or API key connected; `channelsmith doctor` passes | **Owner only** (H3, H4) | `channel.md`, `launch-checklist.md` |
 
 ## P0 — niche
 
@@ -40,4 +42,4 @@ A phase moves on only when every gate item is met and the owner approved its dec
 
 1. Show the owner the P2 items of `launch-checklist.md`. The owner creates the accounts and ticks each box; never create an account or sign in for them.
 2. Walk through the credentials setup that `channelsmith doctor` asks for.
-3. When every P2 box is ticked and `channelsmith doctor` passes, set `phase: P3` and tell the owner phase 1 of the launch is done. In P3 the owner makes the first videos (5 long or 10 Shorts) from the approved plan; the plugin plans, packages and publishes them.
+3. When every P2 box is ticked and `channelsmith doctor` passes, set `phase: P3` and tell the owner phase 1 of the launch is done. In P3 the owner makes the first videos (5 long or 10 Shorts) from the approved plan and scripts; the plugin plans, scripts, checks, packages and publishes them.

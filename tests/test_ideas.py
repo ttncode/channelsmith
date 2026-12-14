@@ -91,3 +91,7 @@ def test_ready_marks_the_owners_video_in_place_and_produced_is_gone(tmp_path):
     assert set_status(tmp_path, idea["id"], "ready")["status"] == "ready"
     with pytest.raises(ValueError, match="status"):
         set_status(tmp_path, idea["id"], "produced")
+
+
+def test_vietnamese_titles_keep_their_letters_in_the_id(tmp_path):
+    assert add(tmp_path, title="Đêm khuya lắng nghe")["id"].endswith("dem-khuya-lang-nghe")

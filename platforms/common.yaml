@@ -1,0 +1,56 @@
+# Preflight checks for every platform. `who`: code (measured here), reviewer (a separate agent
+# answers with evidence), owner (shown on the approval card; approving confirms it).
+# A brand or channel file may raise a severity here, never lower it.
+verified: 2026-12-14
+checks:
+  - id: no-placeholders
+    who: code
+    severity: required
+    rule: no_placeholders
+    text: No leftover placeholder in the title, caption, description or tags.
+  - id: not-posted-before
+    who: code
+    severity: required
+    rule: not_posted_before
+    text: This exact video file is not already queued or posted on this channel under another id.
+  - id: has-sound
+    who: code
+    severity: required
+    rule: has_audio
+    text: The video has an audio track.
+  - id: format-as-planned
+    who: code
+    severity: required
+    rule: format_as_planned
+    text: The length matches the format the idea was planned for.
+  - id: script-approved
+    who: code
+    severity: recommended
+    rule: script_approved
+    text: The owner approved this exact script before production.
+  - id: rights-recorded
+    who: code
+    severity: recommended
+    rule: rights_recorded
+    text: rights.yaml names the source and licence of every voice, song, picture and clip.
+  - id: honest-packaging
+    who: reviewer
+    severity: blocker
+    text: The title, caption and cover promise only what the video delivers.
+  - id: no-third-party
+    who: reviewer
+    severity: blocker
+    text: No unlicensed third-party footage, pictures, music or text, and no watermark of another app or creator.
+  - id: not-a-template
+    who: reviewer
+    severity: required
+    text: Next to the channel's last five videos this is a different story, not the same script with nouns swapped.
+    source: https://support.google.com/youtube/answer/1311392
+  - id: watched-once
+    who: owner
+    severity: blocker
+    text: I watched the final file once from start to end, with sound.
+  - id: ai-answer
+    who: owner
+    severity: blocker
+    text: The AI disclosure answer on this card is right.

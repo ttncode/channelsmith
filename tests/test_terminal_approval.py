@@ -237,9 +237,16 @@ def test_a_publish_card_shows_the_payload_not_the_body(tmp_path):
 def test_a_batch_card_lists_what_the_batch_really_approves(tmp_path):
     from approval_queue import payload_digest
 
-    package = {"title": "Listed video", "privacy": "public", "ai_disclosure": False}
+    package = {
+        "title": "Real video",
+        "privacy": "public",
+        "ai_disclosure": False,
+        "publish_at": "2026-12-20T15:00:00Z",
+        "description": "x" * 300 + " the end",
+        "captions": "en.srt",
+    }
     listed, listed_item = channel_item(
-        tmp_path, kind="publish", title="Publish Listed video", payload={"package": package}
+        tmp_path, kind="publish", title="Publish SAFE title", payload={"package": package}
     )
     entry = {"path": str(listed), "payload_sha256": payload_digest(listed_item["payload"])}
     _, batch = channel_item(
@@ -254,8 +261,10 @@ def test_a_batch_card_lists_what_the_batch_really_approves(tmp_path):
     approve_interactively([batch], tty=terminal, now=NOW)
 
     card = terminal.getvalue()
-    assert "Publish Listed video" in card and "public" in card
-    assert "harmless video" not in card
+    assert "Real video" in card and "public" in card
+    assert "2026-12-20T15:00:00Z" in card and "the end" in card and "captions: en.srt" in card
+    assert "preflight: not run" in card
+    assert "harmless video" not in card and "SAFE title" not in card
 
 
 def test_control_characters_in_payload_text_are_shown_as_escapes(tmp_path):

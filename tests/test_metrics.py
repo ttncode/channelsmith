@@ -212,6 +212,10 @@ def test_outliers_csv_header(tmp_path, fixture_snapshots):
         "vsr",
         "likes_per_1k",
         "possibly_bought",
+        "title",
+        "url",
+        "published_at",
+        "duration_s",
     ]
     assert len(rows) == 13
 

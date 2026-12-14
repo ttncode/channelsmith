@@ -24,3 +24,10 @@ The owner ticks these. channelsmith never creates an account or signs in for you
 - [ ] TikTok developer app created (it stays unaudited: posts are private-only)
 - [ ] VPN that also covers WSL, if TikTok is blocked on your network
 - [ ] `/channel doctor` passes
+
+## P2 — Instagram
+
+- [ ] Professional account (creator or business) with its own email and phone
+- [ ] 2-step verification on
+- [ ] AI label habit: turn it on for realistic AI pictures or voices
+- [ ] `/channel doctor` passes

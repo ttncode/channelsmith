@@ -2,7 +2,7 @@
 
 ![Release](https://img.shields.io/github/v/release/ttncode/channelsmith)
 
-A Claude Code plugin that runs your own channels on YouTube, TikTok, Bluesky and Mastodon. It researches niches and trends, plans content, publishes the videos you make, triages comments and drafts replies, and reads your analytics. Nothing goes public until you approve it in your own terminal.
+A Claude Code plugin that runs your own channels on YouTube, TikTok, Instagram, Bluesky and Mastodon. It researches niches and trends, plans content, writes sourced scripts, checks and publishes the videos you make, triages comments and drafts replies, and reads your analytics. Nothing goes public until you approve it in your own terminal.
 
 It does not make videos. You bring the finished `video.mp4`; channelsmith handles everything around it.
 
@@ -13,7 +13,10 @@ It does not make videos. You bring the finished `video.mp4`; channelsmith handle
 | Niche and competitors | Outlier videos from small channels, competitor snapshots, a scored niche with a topic backlog | YouTube (Data API), TikTok (pasted or manual) |
 | Trends | Daily keyless signals from Google Trends, Wikipedia and Hacker News, scored for your niche; a weekly trends brief | all |
 | Planning | Ideas, a weekly plan, titles, descriptions and tags checked against each platform's limits | YouTube, TikTok |
-| Publishing | Upload of your video at the time you approved; a TikTok post package | YouTube, TikTok |
+| Scripts | A sourced brief, five hooks, a separate reviewer, a check against copied wording, your approval before production | YouTube, TikTok, Instagram |
+| Preflight | File, platform, brand and channel checks before a video can be queued; your own checklist in one YAML file | YouTube, TikTok, Instagram |
+| Publishing | Upload of your video, thumbnail and captions at the time you approved; a ready-to-post folder for TikTok and Instagram | YouTube, TikTok, Instagram |
+| Many channels | One overview and calendar with clashes; one video shared to the brand's other channels; lessons at 48 hours and 28 days | all |
 | Comments | Fetch, triage (questions, critique, spam, abuse, injections, sensitive topics, leads), reply drafts by fixed rules, an FAQ, moderation | YouTube, Bluesky, Mastodon; TikTok by paste sheet |
 | Channel management | Channel and video metadata, playlists, likes | YouTube |
 | Analytics | Weekly review, retention drop-offs, outliers | YouTube, TikTok (Studio export) |
@@ -84,7 +87,7 @@ Your data stays where channelsmith wrote it. Remove it by hand if you want it go
 
 It asks for the platform, handle, language and presentation, and where your workspace lives. It then creates `brands/<brand>/channels/<platform>-<handle>/channel.md`. After that:
 
-- `/channel` shows the next step.
+- `/channel` shows the next step, and `/channel overview` all channels.
 - `/channel doctor` lists what is missing, with a fix for each item.
 
 Sign-ins run in your own terminal and are saved in `~/.config/channelsmith/<channel-id>/` (mode 0600):
@@ -96,11 +99,19 @@ Sign-ins run in your own terminal and are saved in `~/.config/channelsmith/<chan
 | Bluesky | `channelsmith auth bluesky` | an app password (Settings → Privacy and security → App passwords) |
 | Mastodon | `channelsmith auth mastodon` | an access token from your instance (Preferences → Development) with scopes `read:accounts read:notifications read:statuses write:statuses` |
 
-`channelsmith …` is short for `uv run --project <plugin> python <plugin>/scripts/channelsmith.py …`. The `/channel` command and the skills run it for you.
+`channelsmith …` is short for `uv run --project <plugin> python <plugin>/scripts/channelsmith.py …`. The `/channel` command and the skills run it for you. For your own terminal, install the short command once; it always runs the newest installed version:
+
+```
+uv run --project <plugin> python <plugin>/scripts/channelsmith.py launcher install
+```
+
+It writes `~/.local/bin/channelsmith`. Outside a workspace, commands use the one you last set up or chose with `use`.
+
+If Claude Code runs commands in its sandbox, add your workspace, `~/.cache/uv` and `~/.config/channelsmith` to `sandbox.filesystem.allowWrite` in your settings, and keep `~/.config/channelsmith/decisions` in `denyWrite`: only your own terminal may write approvals there.
 
 ## Status
 
-Version 0.1.0.
+Version 0.2.0.
 
 - **Not yet run against real accounts:**
   - YouTube publishing and replies are built and tested, but not yet run on a live channel.

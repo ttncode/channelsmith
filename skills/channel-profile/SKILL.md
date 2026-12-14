@@ -29,5 +29,5 @@ uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/s
 ## Rules
 
 - Never write a secret into `brand.md`, `channel.md` or anywhere in the workspace. Tokens and API keys live in the `credentials` directory (`~/.config/channelsmith/<channel-id>/`), which must stay outside the workspace.
-- `id` must equal the channel directory name, `<platform>-<handle without @>`. Renaming a handle means renaming the directory too.
+- `id` must equal the channel directory name, `<platform>-<handle without @>`. When the owner changed the handle on the platform, run `channelsmith rename --handle <new>`: it moves the directory and keeps the sign-in.
 - Turning on `auto_approve.replies: [faq]` needs the owner's explicit words, and the date they said it goes in the body of `channel.md` (design §5.2).

@@ -5,8 +5,10 @@ from pathlib import Path
 
 from approval_queue import list_pending
 from channel_profile import read_front_matter
+from published import is_published
 
 LAUNCH_PHASES = ("P0", "P1", "P2", "P3", "P4", "P5")
+LIVE_PHASE = "P4"
 LAUNCH_CHECKLIST = "launch-checklist.md"
 
 
@@ -27,11 +29,19 @@ def channel_status(channel_md: Path) -> dict:
 
 
 def launch_phase(channel_dir: Path) -> str:
-    """The `phase` in launch-checklist.md, P0 when absent. Raises ValueError for an unknown one."""
+    """The `phase` in launch-checklist.md, P0 when absent; at least P4 once a video is live.
+
+    Raises ValueError for an unknown phase.
+    """
     checklist = channel_dir / LAUNCH_CHECKLIST
-    if not checklist.is_file():
-        return LAUNCH_PHASES[0]
-    phase = read_front_matter(checklist).get("phase", LAUNCH_PHASES[0])
+    phase = LAUNCH_PHASES[0]
+    if checklist.is_file():
+        phase = read_front_matter(checklist).get("phase", phase)
     if phase not in LAUNCH_PHASES:
         raise ValueError(f"{checklist}: phase must be one of {list(LAUNCH_PHASES)}, got {phase!r}")
-    return phase
+    return max(phase, LIVE_PHASE) if has_live_post(channel_dir) else phase
+
+
+def has_live_post(channel_dir: Path) -> bool:
+    records = (channel_dir / "published").glob("*.yaml")
+    return any(is_published(channel_dir, path.stem) for path in records)

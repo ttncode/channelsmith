@@ -87,9 +87,10 @@ def run_checks(
         checks.append(tool_check("tool-yutu", "yutu", which, YUTU_INSTALL))
         checks.append(youtube_oauth_check(credentials, profile, now))
         checks.append(oauth_files_check(credentials))
-    if profile["platform"] == "tiktok":
-        # The TikTok post package gets its cover frame from ffmpeg.
+    if profile["platform"] in ("tiktok", "instagram"):
+        # The post package gets its cover frame from ffmpeg.
         checks.append(tool_check("tool-ffmpeg", "ffmpeg", which, FFMPEG_INSTALL))
+    if profile["platform"] == "tiktok":
         checks.append(tiktok_check(reach))
         if (profile.get("publish") or {}).get("tiktok_mode") == "inbox":
             checks.append(tiktok_app_check(credentials))

@@ -8,6 +8,7 @@ import json
 import os
 import pwd
 import re
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -17,6 +18,9 @@ from snapshot import format_instant
 KINDS = ("decision", "publish", "reply", "faq", "moderation", "manage")
 VERDICTS = {"approve": "approved", "reject": "rejected"}
 OUTCOMES = ("published", "packaged", "inboxed", "failed")
+STATUSES = ("pending", *VERDICTS.values(), *OUTCOMES)
+# The owner posting the video by hand closes an item in any of these.
+OWNER_POSTABLE = ("pending", "approved", "packaged", "inboxed", "failed")
 SLUG_MAX_LENGTH = 60
 
 
@@ -55,7 +59,10 @@ def add_item(
 
 
 def slugify(title: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    # "đ" has no decomposition; every other Vietnamese letter splits into a base and marks.
+    letters = unicodedata.normalize("NFKD", title.lower().replace("đ", "d"))
+    plain = "".join(char for char in letters if not unicodedata.combining(char))
+    slug = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
     return slug[:SLUG_MAX_LENGTH].rstrip("-") or "item"
 
 
@@ -314,10 +321,10 @@ def approve_by_batch(item_path: Path, batch: dict, *, now: datetime) -> dict:
 
 
 def mark_posted(item_path: Path, *, url: str, now: datetime) -> dict:
-    """The owner posted a packaged or inboxed item themselves; record it as published."""
+    """The owner posted this item's video themselves: close it, so it is never posted again."""
     item = read_item(item_path)
-    if item.get("status") not in {"packaged", "inboxed"}:
-        raise ValueError(f"{item_path} is {item.get('status')}, not packaged or inboxed")
+    if item.get("status") not in OWNER_POSTABLE:
+        raise ValueError(f"{item_path} is {item.get('status')}: nothing left to post")
     item.update(status="published", posted={"url": url, "at": format_instant(now)})
     write_item(item_path, item)
     return item

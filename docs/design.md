@@ -12,7 +12,7 @@ A Claude Code plugin that manages the owner's own YouTube and TikTok channels. I
 4. Answer comments and moderate them.
 5. Analyse results and say what to change.
 
-**The plugin does not make videos** (owner decision, 2026-11-28). It writes no voiceover script, runs no text-to-speech, renders nothing and does not review a cut. The owner supplies each finished video as `videos/<idea-id>/video.mp4`. The last commit that held the production flow (`script`, `produce`, `qc`) is `abf4d6a`; restore from there if production comes back.
+**The plugin does not make videos** (owner decision, 2026-11-28). It runs no text-to-speech, renders nothing and does not review a cut. The owner supplies each finished video as `videos/<idea-id>/video.mp4`. The last commit that held the production flow (`script`, `produce`, `qc`) is `abf4d6a`; restore from there if production comes back.
 
 A workspace made before that date needs three changes by hand: move each `renders/<id>/final.mp4` to `videos/<id>/video.mp4` (with its `package.yaml`), set ideas at `scripted` or `produced` to `approved` or `ready`, and queue any pending publish item again.
 
@@ -29,6 +29,13 @@ A workspace made before that date needs three changes by hand: move each `render
 - Liking automatically. A like is one action the owner approves (8.9). Hearts have no API.
 - Growth hacks: follow/unfollow, engagement pods, view buying, warm-up scripts.
 - Scraping anything that changes an account.
+
+**Scripts and preflight** (owner decision, 2026-12-14). The plugin researches, writes and checks scripts, and stops at the owner's approval; production stays outside.
+
+- *Script:* a brief with at least 3 sources and at most 1 competitor, questions before the outline, a source per claim, a separate reviewer, then the owner. Code refuses 8 words in a row shared with a saved competitor text and a script with more than 25 % of its four-word phrases in one of our last five. On 15 real scripts and their competitor captions this raised no false alarm. It cannot see a translated copy or a copied structure; the reviewer judges that.
+- *Preflight:* `platforms/*.yaml`, then the brand's and the channel's `preflight.yaml`. A later file can raise a plugin check, never weaken it. Reviewer answers are bound to the exact files; blockers cannot be waived; owner checks are printed on the approval card. The answers and waivers are files the agent can write: the boundary is still the owner's approval (section 5.4), which shows waivers and failed advice.
+- *One video, many posts:* only between channels of one brand, each with its own text, preflight, approval and record.
+- *Instagram:* package mode only. Uploading a local file is documented for Facebook Login apps with a linked Page, and posts of an app in Development mode are visible only to its own users (Meta docs, read 2026-12-13).
 
 ## 2. Principles
 

@@ -36,6 +36,8 @@ def weekly_review(channel_dir: Path, *, week: str, platform: str, now: datetime)
     """KPIs against the §8.1 targets, top and bottom videos, outliers, drop labels, reach."""
     if platform not in VIDEO_PLATFORMS:
         raise ValueError(f"{platform} channels have no videos to review")
+    if platform not in NOT_AVAILABLE:
+        raise ValueError(f"no {platform} numbers reach this plugin: note views with `lessons add`")
     _, sunday = week_period(week)
     cutoff = min(now, datetime.combine(sunday, time.max, tzinfo=UTC))
     analytics = channel_dir / "analytics"

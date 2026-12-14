@@ -111,7 +111,7 @@ def test_tilde_credentials_valid(tmp_path):
 @pytest.mark.parametrize(
     ("override", "field"),
     [
-        ({"platform": "instagram"}, "platform"),
+        ({"platform": "myspace"}, "platform"),
         ({"language": None}, "language"),
         ({"language": "English"}, "language"),
         ({"regions": []}, "regions"),
@@ -152,7 +152,7 @@ def test_credentials_inside_workspace_rejected_by_absolute_path(tmp_path):
 
 
 def test_all_problems_reported_together(tmp_path):
-    channel = {**CHANNEL, "platform": "instagram"}
+    channel = {**CHANNEL, "platform": "myspace"}
     del channel["language"]
 
     with pytest.raises(ChannelProfileError) as error:

@@ -26,7 +26,7 @@ import publish
 import trend_sources
 import yaml
 import youtube_manage
-from analyze import IDEA_ID, pull_week, write_dropoffs
+from analyze import pull_week, write_dropoffs
 from auth import mcp_config, record_auth, save_secret, youtube_auth_argv
 from autopilot import early_passes_due, record_pass
 from benchmark import benchmark_bands, benchmark_features, write_benchmark
@@ -52,16 +52,30 @@ from engage import (
     record_consent,
     revoke_consent,
 )
+from launcher import install_launcher
+from lessons import STAGES as LESSON_STAGES
+from lessons import lessons_due, read_lessons, record_lesson
 from mastodon_client import CREDENTIALS_FILE as MASTODON_CREDENTIALS
 from mastodon_client import MastodonClient
 from mastodon_client import verify as mastodon_verify
 from metrics import cadence, outlier_scores, write_outliers_csv
 from notify import send_digest
+from overview import overview
+from preflight import record_answers, run_preflight, waive
 from published import record_owner_post
 from reply_lint import lint_replies
 from retention import purge_expired
 from script_features import script_features, write_features_csv
+from script_process import (
+    check_script,
+    queue_script,
+    read_review,
+    record_review,
+    script_digest,
+    script_is_approved,
+)
 from select_replies import select_replies
+from sharing import share_video
 from snapshot import append_snapshots, parse_instant, read_snapshots, snapshot_path
 from terminal_approval import approve_interactively, open_terminal
 from tiktok_publish import exchange_code
@@ -72,8 +86,13 @@ from weekly_review import iso_week, published_videos, weekly_review, write_revie
 from workspace import (
     add_brand,
     add_channel,
+    all_channels,
+    default_start,
+    find_channel,
     find_workspace,
     init_workspace,
+    remember_workspace,
+    rename_channel,
     resolve_channels,
     use_channel,
 )
@@ -90,10 +109,14 @@ KNOWN_ERRORS = (ValueError, LookupError, OSError, yaml.YAMLError, ProviderError,
 MIN_TRANSCRIPTS_PER_FORMAT = 15
 # Uploads pulled per competitor: the outlier score cuts this to the 30 most recent per format.
 UPLOADS_PER_SNAPSHOT = 100
+LAUNCHER_DIR = Path(".local") / "bin"
+PASTED_PLATFORMS = {"tiktok": "TikTok", "instagram": "Instagram"}
 
 
 def main(argv: list[str] | None = None) -> int:
     arguments = build_parser().parse_args(argv)
+    if getattr(arguments, "start", "") is None:
+        arguments.start = default_start()
     try:
         result = arguments.handler(arguments)
     except KNOWN_ERRORS as error:
@@ -139,6 +162,14 @@ def build_parser() -> argparse.ArgumentParser:
     command(commands, "resolve", run_resolve)
     command(commands, "profile", run_profile)
     command(commands, "status", run_status)
+    command(commands, "overview", run_overview)
+    command(commands, "rename", run_rename).add_argument("--handle", required=True)
+    command(
+        commands.add_parser("launcher").add_subparsers(required=True),
+        "install",
+        run_launcher_install,
+        start=False,
+    )
     command(commands, "doctor", run_doctor)
     command(commands, "outliers", run_outliers)
     command(commands, "retention", run_retention)
@@ -148,6 +179,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_trends_commands(commands)
     add_queue_commands(commands)
     add_reference_commands(commands)
+    add_script_commands(commands)
+    add_preflight_commands(commands)
     add_publish_commands(commands)
     add_analyze_commands(commands)
     add_engage_commands(commands)
@@ -220,6 +253,40 @@ def add_analyze_commands(commands) -> None:
         ("review", run_analyze_review),
     ):
         command(analyzing, name, handler).add_argument("--week", help="YYYY-Www; default last week")
+    learning = commands.add_parser("lessons").add_subparsers(required=True)
+    command(learning, "list", run_lessons_list)
+    lesson = command(learning, "add", run_lessons_add)
+    lesson.add_argument("idea_id")
+    lesson.add_argument("--stage", choices=LESSON_STAGES, required=True)
+    lesson.add_argument("--views", type=int, required=True)
+    lesson.add_argument("--lesson", required=True)
+
+
+def add_script_commands(commands) -> None:
+    scripting = commands.add_parser("script").add_subparsers(required=True)
+    for name, handler in (
+        ("check", run_script_check),
+        ("queue", run_script_queue),
+        ("status", run_script_status),
+    ):
+        command(scripting, name, handler).add_argument("idea_id")
+    review = command(scripting, "review", run_script_review)
+    review.add_argument("idea_id")
+    review.add_argument(
+        "--file", type=Path, required=True, help="YAML: {claims, structure, problems}"
+    )
+
+
+def add_preflight_commands(commands) -> None:
+    checking = commands.add_parser("preflight").add_subparsers(required=True)
+    command(checking, "run", run_preflight_run).add_argument("idea_id")
+    answer = command(checking, "answer", run_preflight_answer)
+    answer.add_argument("idea_id")
+    answer.add_argument("--file", type=Path, required=True, help="YAML: {check id: {result, note}}")
+    waiver = command(checking, "waive", run_preflight_waive)
+    waiver.add_argument("idea_id")
+    waiver.add_argument("check_id")
+    waiver.add_argument("--reason", required=True, help="the owner's own words")
 
 
 def add_publish_commands(commands) -> None:
@@ -237,6 +304,12 @@ def add_publish_commands(commands) -> None:
     record.add_argument("idea_id")
     record.add_argument("--url", required=True)
     record.add_argument("--video-id", required=True)
+    record.add_argument(
+        "--published-at", type=parse_instant, help="when it went live, with a time zone"
+    )
+    sharing = command(commands, "share", run_share)
+    sharing.add_argument("idea_id")
+    sharing.add_argument("--to", required=True, help="the id of a channel of the same brand")
 
     signing_in = commands.add_parser("auth").add_subparsers(required=True)
     command(signing_in, "youtube", run_auth_youtube)
@@ -269,6 +342,8 @@ def add_ideas_commands(commands) -> None:
     for name in ("title", "pillar", "target-date", "source"):
         add.add_argument(f"--{name}", required=True)
     add.add_argument("--format", choices=ideas.FORMATS, required=True)
+    add.add_argument("--series", help="the owner's name for a running series")
+    add.add_argument("--id", help="the owner's own id; default <target date>-<slug>")
     command(backlog, "list", run_ideas_list).add_argument("--status", choices=ideas.STATUSES)
     status = command(backlog, "status", run_ideas_status)
     status.add_argument("idea_id")
@@ -279,7 +354,7 @@ def command(commands, name: str, handler, *, start: bool = True) -> argparse.Arg
     parser = commands.add_parser(name)
     parser.set_defaults(handler=handler)
     if start:
-        parser.add_argument("--start", type=Path, default=Path.cwd())
+        parser.add_argument("--start", type=Path, help="default: here, else the last workspace")
     return parser
 
 
@@ -336,6 +411,7 @@ def add_queue_commands(commands) -> None:
     edit.add_argument("--body-file", type=Path, required=True)
     listing = command(queue, "list", run_queue_list)
     listing.add_argument("--all", action="store_true", help="every channel in the workspace")
+    listing.add_argument("--status", choices=approval_queue.STATUSES, default="pending")
     approve = command(commands, "approve", run_approve)
     approve.add_argument("--all", action="store_true", help="every channel in the workspace")
 
@@ -362,12 +438,28 @@ def run_init(arguments) -> dict:
         language=arguments.language,
         presentation=arguments.presentation,
     )
-    return {"workspace": str(root), "brand": str(brand_md), "channel": str(channel_md)}
+    return {
+        "workspace": str(root),
+        "brand": str(brand_md),
+        "channel": str(channel_md),
+        "remembered": remember_workspace(root),
+    }
 
 
 def run_use(arguments) -> dict:
-    use_channel(find_workspace(arguments.start.absolute()), arguments.channel_id)
-    return {"default_channel": arguments.channel_id}
+    root = find_workspace(arguments.start.absolute())
+    use_channel(root, arguments.channel_id)
+    return {"default_channel": arguments.channel_id, "remembered": remember_workspace(root)}
+
+
+def run_rename(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    root = find_workspace(channel_md)
+    return {"channel": str(rename_channel(root, channel_md.parent.name, arguments.handle))}
+
+
+def run_launcher_install(arguments) -> dict:
+    return {"launcher": str(install_launcher(PLUGIN_ROOT, Path.home() / LAUNCHER_DIR))}
 
 
 def run_resolve(arguments) -> dict:
@@ -379,7 +471,17 @@ def run_profile(arguments) -> dict:
 
 
 def run_status(arguments) -> dict:
-    return {"channels": [channel_status(path) for path in resolve_channels(arguments.start)]}
+    channels = resolve_channels(arguments.start) or workspace_channels(arguments.start)
+    return {"channels": [channel_status(path) for path in channels]}
+
+
+def workspace_channels(start: Path) -> list[Path]:
+    return all_channels(find_workspace(start.absolute()))
+
+
+def run_overview(arguments) -> dict:
+    root = find_workspace(arguments.start.absolute())
+    return overview(root, all_channels(root), now=utc_now())
 
 
 def run_doctor(arguments) -> dict:
@@ -402,7 +504,13 @@ def run_outliers(arguments) -> dict:
     records = read_snapshots(sorted((channel_dir / "research" / "snapshots").glob("*.jsonl")))
     scores = outlier_scores(records)
     write_outliers_csv(channel_dir / "research" / "outliers.csv", scores)
-    return {"outliers": scores, "cadence": channel_cadence(records)}
+    return {
+        "outliers": [score for score in scores if score["level"]],
+        "scored": sum(score["score"] is not None for score in scores),
+        "videos": len(scores),
+        "file": str(channel_dir / "research" / "outliers.csv"),
+        "cadence": channel_cadence(records),
+    }
 
 
 def channel_cadence(records: list[dict]) -> dict:
@@ -591,13 +699,21 @@ def run_queue_edit(arguments) -> dict:
 
 def run_queue_list(arguments) -> dict:
     channels = queue_channels(arguments.start, everything=arguments.all)
-    return {"items": approval_queue.list_pending([path.parent for path in channels])}
+    return {
+        "items": [
+            item
+            for path in channels
+            for item in approval_queue.items(path.parent, status=arguments.status)
+        ]
+    }
 
 
 def queue_channels(start: Path, *, everything: bool) -> list[Path]:
-    if everything:
-        return sorted(find_workspace(start.absolute()).glob("brands/*/channels/*/channel.md"))
-    return resolve_channels(start)
+    """Raises LookupError when no channel is chosen: an empty list would read as "nothing waits"."""
+    channels = workspace_channels(start) if everything else resolve_channels(start)
+    if not channels and not everything:
+        raise LookupError(f"no channel chosen in {start}: pass --all, or run `use <id>` once")
+    return channels
 
 
 def run_approve(arguments) -> dict:
@@ -605,7 +721,19 @@ def run_approve(arguments) -> dict:
     channels = queue_channels(arguments.start, everything=arguments.all)
     items = approval_queue.list_pending([path.parent for path in channels])
     with open_terminal() as tty:
-        return {"results": approve_interactively(items, tty=tty, now=datetime.now(UTC))}
+        results = approve_interactively(
+            items, tty=tty, now=datetime.now(UTC), already_covered=is_covered_by_batch
+        )
+    return {"results": results}
+
+
+def is_covered_by_batch(item: dict) -> bool:
+    """A batch approved a moment ago already approves this pending publish item."""
+    if item["kind"] != "publish":
+        return False
+    channel_dir = Path(item["path"]).parent.parent
+    mode = load_channel_profile(channel_dir / "channel.md")["auto_approve"]["publish"]
+    return publish.is_approved(item, mode=mode, batches=publish.publish_batches(channel_dir))
 
 
 def today():
@@ -613,8 +741,8 @@ def today():
 
 
 def idea_video_dir(start: Path, idea_id: str) -> Path:
-    if not IDEA_ID.fullmatch(idea_id):
-        raise ValueError(f"not an idea id (YYYY-MM-DD-slug): {idea_id!r}")
+    if not ideas.IDEA_ID.fullmatch(idea_id):
+        raise ValueError(f"not an idea id (letters, digits, - and _): {idea_id!r}")
     return single_channel(start).parent / "videos" / idea_id
 
 
@@ -700,6 +828,8 @@ def run_ideas_add(arguments) -> dict:
         format=arguments.format,
         target_date=arguments.target_date,
         source=arguments.source,
+        series=arguments.series,
+        idea_id=arguments.id,
     )
 
 
@@ -710,6 +840,79 @@ def run_ideas_list(arguments) -> dict:
 def run_ideas_status(arguments) -> dict:
     return ideas.set_status(
         single_channel(arguments.start).parent, arguments.idea_id, arguments.status
+    )
+
+
+def run_script_check(arguments) -> dict:
+    return check_script(idea_channel_dir(arguments), arguments.idea_id)
+
+
+def idea_channel_dir(arguments) -> Path:
+    """The channel's folder, once the idea id is known to be safe as a folder name."""
+    return idea_video_dir(arguments.start, arguments.idea_id).parent.parent
+
+
+def run_script_review(arguments) -> dict:
+    review = yaml.safe_load(arguments.file.read_text(encoding="utf-8"))
+    return record_review(idea_channel_dir(arguments), arguments.idea_id, review, now=utc_now())
+
+
+def run_script_queue(arguments) -> dict:
+    return {"path": str(queue_script(idea_channel_dir(arguments), arguments.idea_id))}
+
+
+def run_script_status(arguments) -> dict:
+    channel_dir = idea_channel_dir(arguments)
+    video_dir = channel_dir / "videos" / arguments.idea_id
+    review = read_review(video_dir)
+    return {
+        "approved": script_is_approved(channel_dir, arguments.idea_id),
+        "review_passed": review.get("passed", False),
+        "review_is_current": review.get("script_sha256") == script_digest(video_dir),
+    }
+
+
+def run_preflight_run(arguments) -> dict:
+    channel_md = idea_channel_dir(arguments) / "channel.md"
+    return run_preflight(channel_md, arguments.idea_id, now=utc_now())
+
+
+def run_preflight_answer(arguments) -> dict:
+    channel_md = idea_channel_dir(arguments) / "channel.md"
+    answers = yaml.safe_load(arguments.file.read_text(encoding="utf-8"))
+    return record_answers(channel_md, arguments.idea_id, answers, now=utc_now())
+
+
+def run_preflight_waive(arguments) -> dict:
+    channel_md = idea_channel_dir(arguments) / "channel.md"
+    return waive(channel_md, arguments.idea_id, arguments.check_id, arguments.reason, now=utc_now())
+
+
+def run_share(arguments) -> dict:
+    channel_md = idea_channel_dir(arguments) / "channel.md"
+    target = find_channel(find_workspace(channel_md), arguments.to)
+    return {"folder": str(share_video(channel_md, arguments.idea_id, target, now=utc_now()))}
+
+
+def run_lessons_list(arguments) -> dict:
+    channel_md = single_channel(arguments.start)
+    platform = load_channel_profile(channel_md)["platform"]
+    return {
+        "due": lessons_due(channel_md.parent, platform, now=utc_now()),
+        "lessons": read_lessons(channel_md.parent),
+    }
+
+
+def run_lessons_add(arguments) -> dict:
+    channel_dir = idea_channel_dir(arguments)
+    return record_lesson(
+        channel_dir,
+        load_channel_profile(channel_dir / "channel.md")["platform"],
+        arguments.idea_id,
+        stage=arguments.stage,
+        views=arguments.views,
+        lesson=arguments.lesson,
+        now=utc_now(),
     )
 
 
@@ -752,15 +955,28 @@ def run_publish_run(arguments) -> dict:
 
 
 def run_publish_record(arguments) -> dict:
-    idea_video_dir(arguments.start, arguments.idea_id)
+    video = idea_video_dir(arguments.start, arguments.idea_id) / publish.VIDEO_FILE
+    channel_md = single_channel(arguments.start)
     path = record_owner_post(
-        single_channel(arguments.start).parent,
+        channel_md.parent,
         arguments.idea_id,
+        platform=load_channel_profile(channel_md)["platform"],
         url=arguments.url,
         video_id=arguments.video_id,
         now=datetime.now(UTC),
+        published_at=arguments.published_at,
+        duration_s=known_seconds(video),
+        sha256=publish.sha256(video) if video.is_file() else None,
     )
     return {"file": str(path)}
+
+
+def known_seconds(video: Path) -> float | None:
+    """None when the length cannot be read: a post that is live is recorded without it."""
+    try:
+        return publish.video_seconds(video) if video.is_file() else None
+    except (ValueError, ToolError):
+        return None
 
 
 def channel_credentials(start: Path) -> Path:
@@ -898,6 +1114,8 @@ def refuse_social(channel_md: Path) -> None:
     platform = load_channel_profile(channel_md)["platform"]
     if platform in SOCIAL_PLATFORMS:
         raise ValueError(f"{platform} channels have no videos to analyze")
+    if platform == "instagram":
+        raise ValueError("no Instagram numbers reach this plugin: note views with `lessons add`")
 
 
 def run_analyze_pull(arguments) -> dict:
@@ -958,9 +1176,9 @@ def social_client(channel_md: Path) -> BlueskyClient | MastodonClient:
 
 def youtube_channel(channel_md: Path) -> None:
     platform = load_channel_profile(channel_md)["platform"]
-    if platform == "tiktok":
+    if platform in PASTED_PLATFORMS:
         raise ValueError(
-            "TikTok has no comment API: paste the comments into comments/<date>.json and replies go to a paste sheet"
+            f"{PASTED_PLATFORMS[platform]} has no comment API here: paste the comments into comments/<date>.json and replies go to a paste sheet"
         )
     if platform != "youtube":
         raise ValueError(

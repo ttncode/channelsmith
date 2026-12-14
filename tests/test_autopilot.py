@@ -37,12 +37,12 @@ def test_block_has_every_job_and_quotes_paths(tmp_path):
     for schedule, job in (
         ("0 8 * * *", "daily"),
         ("0 */12 * * *", "snapshots"),
-        ("*/15 * * * *", "early"),
+        ("5-59/15 * * * *", "early"),
         ("0 9 * * 0", "weekly"),
         ("0 7 1 * *", "monthly"),
     ):
         line = next(line for line in block.splitlines() if line.startswith(schedule))
-        assert f"/channel {job}" in line
+        assert f"/channelsmith:channel {job}" in line
         assert "autopilot check" in line
     assert f"'{tmp_path / 'my channels'}'" in block
     assert "engage due --exit-code" in next(line for line in block.splitlines() if "early" in line)
@@ -139,8 +139,12 @@ def test_block_sets_path_lock_log_and_the_autopilot_flag(tmp_path, monkeypatch):
     block = cron_block(tmp_path, tmp_path / "plugin")
 
     assert "PATH=/home/o/.local/bin:/usr/bin" in block.splitlines()
-    job = next(line for line in block.splitlines() if "/channel daily" in line)
-    assert "CHANNELSMITH_AUTOPILOT=1 flock -n" in job and "autopilot.log 2>&1" in job
+    job = next(line for line in block.splitlines() if ":channel daily" in line)
+    assert (
+        "flock -w 3600" in job
+        and "CHANNELSMITH_AUTOPILOT=1 claude -p" in job
+        and "autopilot.log 2>&1" in job
+    )
     assert "engage due --exit-code --claim" in block
 
 
@@ -172,4 +176,4 @@ def test_every_cron_line_runs_the_cli_file_that_exists():
     jobs = [line for line in block.splitlines() if "claude -p" in line]
 
     assert cli.is_file()
-    assert jobs and all(str(cli) in line for line in jobs)
+    assert jobs and all(f"PLUGIN={plugin_root}" in line for line in jobs)

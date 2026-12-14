@@ -173,7 +173,7 @@ def test_playlist_add_argv():
         ({**VIDEO_UPDATE, "title": "two\nlines"}, "title"),
         ({**VIDEO_UPDATE, "title": "a <b> c"}, "title"),
         ({**VIDEO_UPDATE, "title": "   "}, "title"),
-        ({**VIDEO_UPDATE, "description": "é" * 2501}, "description"),
+        ({**VIDEO_UPDATE, "description": "é" * 5001}, "description"),
         ({**VIDEO_UPDATE, "playlist_id": "UU" + "b" * 22}, "playlist_id"),
         ({**PLAYLIST_ADD, "playlist_id": None}, "playlist_id"),
         ({"action": "playlist-create", "title": "T", "privacy": "public"}, "channel_id"),

@@ -18,8 +18,9 @@ from pathlib import Path
 import approval_queue
 from brake import ensure_not_braked
 from channel_profile import VIDEO_PLATFORMS, credentials_dir, load_channel_profile
-from package import read_package
-from published import record_publication
+from package import post_text, read_package
+from preflight import for_the_owner, refuse_unready, run_preflight
+from published import is_published, record_publication
 from snapshot import format_instant, parse_instant
 from tiktok_publish import TikTokClient, http_request, write_package
 from tools import Runner, default_runner, ffprobe_json
@@ -58,14 +59,19 @@ def queue_publish(
         raise ValueError(f"{video} is a link: put the video file itself there")
     package = read_package(video_dir / "package.yaml", platform=platform, now=now)
     refuse_duplicates(channel_dir, idea_id, platform, retry=retry)
+    duration_s = video_seconds(video, runner)
+    report = run_preflight(channel_md, idea_id, now=now, runner=runner or default_probe)
+    refuse_unready(report)
 
     payload = {
         "idea_id": idea_id,
         "platform": platform,
         "video": str(video),
         "sha256": sha256(video),
-        "duration_s": video_seconds(video, runner),
+        "duration_s": duration_s,
         "package": package,
+        "files": attached_files(video_dir, package),
+        "preflight": for_the_owner(report),
     }
     title = package.get("title") or package.get("caption") or idea_id
     return approval_queue.add_item(
@@ -76,6 +82,18 @@ def queue_publish(
         origin="publish",
         payload=payload,
     )
+
+
+def attached_files(video_dir: Path, package: dict) -> dict[str, str]:
+    """SHA-256 of the thumbnail and captions, so what was approved is what goes up.
+
+    Raises ValueError when package.yaml names a file that is not there.
+    """
+    names = [package[field] for field in ("thumbnail", "captions") if package.get(field)]
+    for name in names:
+        if not (video_dir / name).is_file():
+            raise ValueError(f"package.yaml names {name}, which is not in {video_dir}")
+    return {name: sha256(video_dir / name) for name in names}
 
 
 def video_seconds(video: Path, runner: Runner | None = None) -> float:
@@ -98,6 +116,8 @@ def default_probe(argv: list[str]) -> subprocess.CompletedProcess:
 
 
 def refuse_duplicates(channel_dir: Path, idea_id: str, platform: str, *, retry: bool) -> None:
+    if is_published(channel_dir, idea_id):
+        raise ValueError(f"{idea_id} is already live: see published/{idea_id}.yaml")
     items = [
         item
         for item in approval_queue.items(channel_dir, kind="publish")
@@ -134,7 +154,9 @@ def approval_body(payload: dict) -> str:
             f"description: {package['description'][:200]}",
         ]
     else:
-        lines += [f"caption: {package['caption']}", f"privacy: {package['privacy_level']}"]
+        lines += [f"caption: {post_text(package)}"]
+        if "privacy_level" in package:
+            lines += [f"privacy: {package['privacy_level']}"]
     lines += [
         f"AI disclosure: {'yes' if package['ai_disclosure'] else 'no'}",
         f"length: {payload['duration_s']} s",
@@ -169,6 +191,14 @@ def queue_batch(channel_md: Path, *, week: str) -> Path:
             ]
         },
     )
+
+
+def publish_batches(channel_dir: Path) -> list[dict]:
+    return [
+        item
+        for item in approval_queue.items(channel_dir, kind="decision")
+        if item.get("origin") == BATCH_ORIGIN
+    ]
 
 
 def batch_line(payload: dict) -> str:
@@ -222,11 +252,7 @@ def run_publish(
     item = {**approval_queue.read_item(item_path), "path": str(item_path)}
     if item.get("status") in approval_queue.OUTCOMES:
         raise ValueError(f"{item_path} is already {item['status']}")
-    batches = [
-        b
-        for b in approval_queue.items(channel_dir, kind="decision")
-        if b.get("origin") == BATCH_ORIGIN
-    ]
+    batches = publish_batches(channel_dir)
     if not is_approved(item, mode=profile["auto_approve"]["publish"], batches=batches):
         hint = (
             approval_queue.APPROVED_AGAIN_HINT
@@ -235,6 +261,8 @@ def run_publish(
         )
         raise ValueError(f"{item_path} is not approved: {hint}")
     payload = item["payload"]
+    if is_published(channel_dir, payload["idea_id"]):
+        raise ValueError(f"{payload['idea_id']} is already live: reject this item")
     check_still_valid(payload, now)
     if item["status"] == "pending":
         approval_queue.approve_by_batch(item_path, batch_for(item, batches), now=now)
@@ -251,7 +279,7 @@ def run_publish(
         payload["idea_id"],
         platform=payload["platform"],
         status=status,
-        details={**details, "duration_s": payload["duration_s"]},
+        details={**details, "duration_s": payload["duration_s"], "sha256": payload["sha256"]},
         now=now,
     )
     return {"status": status, **details}
@@ -265,6 +293,12 @@ def check_still_valid(payload: dict, now: datetime) -> None:
         )
     if sha256(Path(payload["video"])) != payload["sha256"]:
         raise ValueError(f"{payload['video']} changed since it was approved: queue it again")
+    if "files" not in payload and any(map(payload["package"].get, ("thumbnail", "captions"))):
+        raise ValueError("queued before thumbnails were pinned: reject it and queue it again")
+    for name, digest in payload.get("files", {}).items():
+        path = Path(payload["video"]).parent / name
+        if not path.is_file() or sha256(path) != digest:
+            raise ValueError(f"{path} changed since it was approved: queue it again")
     publish_at = payload["package"].get("publish_at")
     if publish_at and parse_instant(publish_at) <= now:
         raise ValueError(
@@ -309,8 +343,12 @@ def post(
         )
         return "published", {**uploaded, "go_live_at": go_live, "privacy": package["privacy"]}
 
-    folder = write_package(channel_dir, payload["idea_id"], final, package, runner=runner)
-    if (profile.get("publish") or {}).get("tiktok_mode", "package") != "inbox":
+    platform = payload["platform"]
+    folder = write_package(
+        channel_dir, payload["idea_id"], final, package, platform=platform, runner=runner
+    )
+    inbox = (profile.get("publish") or {}).get("tiktok_mode", "package") == "inbox"
+    if platform != "tiktok" or not inbox:
         return "packaged", {"package": str(folder)}
     client = TikTokClient(credentials, http=http or http_request)
     publish_id = client.upload_to_inbox(final)
