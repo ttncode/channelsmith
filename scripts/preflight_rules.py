@@ -22,6 +22,11 @@ PLACEHOLDER = re.compile(
 INTEGRATED = re.compile(r"\bI:\s*(-?[\d.]+|-inf)\s*LUFS")
 TRUE_PEAK = re.compile(r"\bPeak:\s*(-?[\d.]+|-inf)\s*dBFS")
 RIGHTS_FIELDS = ("asset", "source", "licence")
+UNKNOWN_LICENCE = re.compile(
+    r"\b(unknown|unclear|unsure|unverified|unconfirmed|pending|tbd|tbc|todo)\b"
+    r"|\bnot (yet )?(known|sure|clear|checked|verified|confirmed)\b|^\W*$",
+    re.IGNORECASE,
+)
 NEVER_POSTED = ("rejected", "failed")
 
 
@@ -194,8 +199,14 @@ def rights_recorded(facts: Facts, value: object) -> tuple[bool, str]:
             for asset in assets
         )
     )
-    fields = ", ".join(RIGHTS_FIELDS)
-    return complete, f"{len(assets)} assets" if complete else f"each asset needs {fields}"
+    if not complete:
+        return False, f"each asset needs {', '.join(RIGHTS_FIELDS)}"
+    unknown = [
+        str(asset["asset"]) for asset in assets if UNKNOWN_LICENCE.search(str(asset["licence"]))
+    ]
+    if unknown:
+        return False, f"licence not known for: {', '.join(unknown)}"
+    return True, f"{len(assets)} assets"
 
 
 RULES = {

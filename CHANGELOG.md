@@ -4,6 +4,18 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `language` in `package.yaml` sets a YouTube video's spoken language and its title and description language.
+- `overview` lists uploaded videos with no go-live time under `go_live_unknown`.
+
+### Fixed
+
+- YouTube uploads failed: yutu refuses the absolute video, thumbnail and captions paths it was given.
+- A failed upload showed yutu's "see usage" line instead of the reason.
+- The approval card said a private video with no schedule would publish "on upload".
+- The `rights-recorded` check passed a licence written as unknown.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

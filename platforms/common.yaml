@@ -32,7 +32,7 @@ checks:
     who: code
     severity: recommended
     rule: rights_recorded
-    text: rights.yaml names the source and licence of every voice, song, picture and clip.
+    text: rights.yaml names the source and a known licence of every voice, song, picture and clip.
   - id: honest-packaging
     who: reviewer
     severity: blocker

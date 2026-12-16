@@ -18,7 +18,7 @@ from pathlib import Path
 import approval_queue
 from brake import ensure_not_braked
 from channel_profile import VIDEO_PLATFORMS, credentials_dir, load_channel_profile
-from package import post_text, read_package
+from package import post_text, read_package, release_time
 from preflight import for_the_owner, refuse_unready, run_preflight
 from published import is_published, record_publication
 from snapshot import format_instant, parse_instant
@@ -149,7 +149,7 @@ def approval_body(payload: dict) -> str:
         lines += [
             f"title: {package['title']}",
             f"privacy: {package['privacy']}",
-            f"publish at: {package['publish_at'] or 'on upload'}",
+            f"publish at: {release_time(package)}",
             f"tags: {', '.join(package['tags'])}",
             f"description: {package['description'][:200]}",
         ]
