@@ -111,7 +111,7 @@ If Claude Code runs commands in its sandbox, add your workspace, `~/.cache/uv` a
 
 ## Status
 
-Version 0.2.0.
+Version 0.2.1.
 
 - **Not yet run against real accounts:**
   - YouTube publishing and replies are built and tested, but not yet run on a live channel.

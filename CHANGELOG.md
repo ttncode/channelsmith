@@ -4,6 +4,8 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+
 ### Added
 
 - `language` in `package.yaml` sets a YouTube video's spoken language and its title and description language.
@@ -50,6 +52,7 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 - Autopilot: scheduled passes for the steps above, with a safety brake that stops on any policy, quota or token error.
 - Owner approval for every public action: an item posts only after `channelsmith approve` in your own terminal, and a hook stops the agent from editing the queue, the decision records or the token files.
 
-[Unreleased]: https://github.com/ttncode/channelsmith/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ttncode/channelsmith/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ttncode/channelsmith/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ttncode/channelsmith/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ttncode/channelsmith/releases/tag/v0.1.0

@@ -19,7 +19,7 @@ def test_manifest_names_the_plugin_its_version_author_and_license():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
 
     assert manifest["name"] == project["name"] == "channelsmith"
-    assert manifest["version"] == project["version"] == "0.2.0"
+    assert manifest["version"] == project["version"] == "0.2.1"
     assert manifest["author"]["name"] == "ttncode"
     assert manifest["license"] == "MIT"
     assert (ROOT / "LICENSE").read_text().startswith("MIT License")
