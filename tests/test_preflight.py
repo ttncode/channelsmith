@@ -246,6 +246,25 @@ def test_refusal_lists_only_what_stops_the_video(tmp_path):
     assert "rights-recorded" not in str(refused.value)
 
 
+@pytest.mark.parametrize(
+    ("licence", "result"),
+    [
+        ("CC BY 4.0", "pass"),
+        ("own recording", "pass"),
+        ("unknown", "fail"),
+        ("Not confirmed, asked the developer", "fail"),
+        ("?", "fail"),
+    ],
+)
+def test_an_unknown_licence_fails_the_rights_check(tmp_path, licence, result):
+    channel_md = make_channel(tmp_path)
+    folder = make_video(channel_md)
+    assets = [{"asset": "pictures", "source": "an AI model", "licence": licence}]
+    (folder / "rights.yaml").write_text(yaml.safe_dump(assets), encoding="utf-8")
+
+    assert by_id(run(channel_md))["rights-recorded"]["result"] == result
+
+
 def test_rules_older_than_a_month_are_named():
     verified = platform_rules("tiktok")["verified"]
 

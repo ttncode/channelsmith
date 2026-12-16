@@ -22,6 +22,7 @@ from approval_queue import (
     record_owner_decision,
     shown_digest,
 )
+from package import release_time
 from snapshot import format_instant
 
 CONFIRMED_BY = "terminal"
@@ -143,7 +144,7 @@ def publish_lines(payload: dict) -> list[str]:
         f"platform: {payload.get('platform')}",
         f"title: {package.get('title') or package.get('caption')}",
         f"privacy: {privacy}",
-        f"publish at: {package.get('publish_at') or 'on upload'}",
+        f"publish at: {release_time(package)}",
         f"tags: {', '.join(package.get('tags') or package.get('hashtags') or [])}",
         f"description: {package.get('description', '')}",
         f"AI disclosure: {'yes' if package.get('ai_disclosure') else 'no'}",

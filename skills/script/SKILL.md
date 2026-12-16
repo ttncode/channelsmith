@@ -75,4 +75,4 @@ Save it with `channelsmith script review <idea-id> --file <file>`. Fix what did 
 The plugin does not make videos. When the script is approved, write `videos/<idea-id>/production.md` for whoever renders it, the owner or their own tool: the script's approval, voice and language, picture size and length, style reference, and where the result goes (`videos/<idea-id>/video.mp4`).
 
 - Ask for a 10–20 second sample in the final style first. Show it to the owner and go on only after their yes.
-- Keep `videos/<idea-id>/rights.yaml` as assets come in: a list of `{asset, source, licence}` for every voice, song, picture and clip.
+- Keep `videos/<idea-id>/rights.yaml` as assets come in: a list of `{asset, source, licence}` for every voice, song, picture and clip. For AI pictures and voices, find out before production whether the model's licence allows commercial use; an unknown licence fails the `rights-recorded` check.

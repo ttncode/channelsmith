@@ -19,6 +19,7 @@ title: "…"
 description: "…"          # promise first, then the owner's chapters, then sources
 tags: [trees, forests]
 category_id: 27            # YouTube category number (27 Education, 28 Science & Technology, …)
+language: en               # optional, BCP 47: the language of the voice, title and description
 privacy: private           # private | unlisted | public; scheduled videos must be private
 publish_at: 2026-12-01T15:00:00Z   # optional, future
 made_for_kids: false
@@ -61,6 +62,7 @@ For a video shared from another channel, write this channel's own text from the 
 - **Tags**: a few, specific to the topic.
 - **Thumbnail brief**: one subject, at most 4 words of text, and what makes it different from the outliers' thumbnails.
 - Scrub the title and description with the `humanizer` skill; it is for written copy.
+- **Go-live time**: ask the owner when the video should go public and write it as `publish_at`, with its time zone. Without it a private video stays private until the owner changes it in Studio, and the plugin does not know when it went live.
 
 ## TikTok
 

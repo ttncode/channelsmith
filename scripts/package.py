@@ -23,7 +23,7 @@ def format_timestamp(seconds: float) -> str:
 
 YOUTUBE_PRIVACY = ("private", "unlisted", "public")
 TIKTOK_PRIVACY = ("PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY")
-CAPTION_LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
+LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 MENTION = re.compile(r"(?<!\w)@\w")
 
 
@@ -80,11 +80,15 @@ def youtube_package(data: dict, video_dir: Path, now: datetime) -> dict:
     )
     made_for_kids = data.get("made_for_kids", False)
     expect(isinstance(made_for_kids, bool), "made_for_kids must be true or false")
-    captions = file_inside(data.get("captions"), video_dir, "captions")
-    language = data.get("captions_language")
+    language = data.get("language")
     expect(
-        captions is None
-        or (isinstance(language, str) and CAPTION_LANGUAGE.fullmatch(language) is not None),
+        language is None or is_language(language),
+        "language must be a BCP 47 tag such as en or vi",
+    )
+    captions = file_inside(data.get("captions"), video_dir, "captions")
+    captions_language = data.get("captions_language")
+    expect(
+        captions is None or is_language(captions_language),
         "captions needs captions_language, a BCP 47 tag such as en or vi",
     )
     return {
@@ -92,15 +96,20 @@ def youtube_package(data: dict, video_dir: Path, now: datetime) -> dict:
         "description": description,
         "tags": tags,
         "category_id": data["category_id"],
+        "language": language,
         "privacy": privacy,
         "publish_at": scheduled_time(data.get("publish_at"), privacy, now),
         "made_for_kids": made_for_kids,
         "ai_disclosure": data["ai_disclosure"],
         "thumbnail": file_inside(data.get("thumbnail"), video_dir, "thumbnail"),
         "captions": captions,
-        "captions_language": language if captions else None,
+        "captions_language": captions_language if captions else None,
         "playlist_id": data.get("playlist_id"),
     }
+
+
+def is_language(value: object) -> bool:
+    return isinstance(value, str) and LANGUAGE.fullmatch(value) is not None
 
 
 def tags_length(tags: list[str]) -> int:
@@ -118,6 +127,15 @@ def scheduled_time(publish_at, privacy: str, now: datetime) -> str | None:
     instant = parse_instant(str(publish_at))
     expect(instant > now, f"publish_at {publish_at} is not in the future")
     return format_instant(instant)
+
+
+def release_time(package: dict) -> str:
+    """When the post goes public, as the owner reads it on the approval card."""
+    if package.get("publish_at"):
+        return package["publish_at"]
+    if package.get("privacy") == "private":
+        return "not scheduled, stays private until you change it in YouTube Studio"
+    return "on upload"
 
 
 def file_inside(name, video_dir: Path, field: str) -> str | None:

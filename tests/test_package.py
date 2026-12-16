@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
-from package import read_package
+from package import read_package, release_time
 
 NOW = datetime(2026, 11, 25, 9, tzinfo=UTC)
 YOUTUBE = {
@@ -126,6 +126,7 @@ def test_tiktok_field_limits(tmp_path, change, field):
         ({"tags": ["x" * 249, "y" * 251]}, "tags add up to 501"),
         ({"tags": ["a b" * 83, "y" * 249]}, "tags add up to 501"),
         ({"captions": "en.srt"}, "captions_language"),
+        ({"language": "English"}, "language must be"),
         ({"captions": "../en.srt", "captions_language": "en"}, "captions"),
     ],
 )
@@ -133,6 +134,28 @@ def test_youtube_limits_from_the_platform_file(tmp_path, change, field):
     data = {"title": "T", "category_id": 27, "ai_disclosure": False, **change}
     with pytest.raises(ValueError, match=field):
         read_package(package_file(tmp_path, data), platform="youtube", now=NOW)
+
+
+@pytest.mark.parametrize("language", [None, "vi", "en-US"])
+def test_language_is_optional(tmp_path, language):
+    data = {**YOUTUBE, "language": language}
+
+    package = read_package(package_file(tmp_path, data), platform="youtube", now=NOW)
+
+    assert package["language"] == language
+
+
+@pytest.mark.parametrize(
+    ("package", "shown"),
+    [
+        ({"privacy": "private", "publish_at": "2026-12-01T15:00:00Z"}, "2026-12-01T15:00:00Z"),
+        ({"privacy": "private", "publish_at": None}, "not scheduled"),
+        ({"privacy": "public", "publish_at": None}, "on upload"),
+        ({"privacy_level": "SELF_ONLY"}, "on upload"),
+    ],
+)
+def test_release_time_tells_the_owner_when_it_goes_public(package, shown):
+    assert shown in release_time(package)
 
 
 def test_vietnamese_titles_count_characters_not_bytes(tmp_path):

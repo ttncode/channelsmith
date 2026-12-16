@@ -1,7 +1,8 @@
 """YouTube upload through the yutu CLI (design §4, §8.6).
 
-yutu opens every file under `YUTU_ROOT`; with the root at `/` and absolute paths the channel's
-credentials stay in its own credentials directory. Write commands need `--yes` without a TTY.
+yutu opens every media file under `YUTU_ROOT`; with the root at `/` the channel's credentials stay
+in their own directory. Credential paths are absolute, media paths are relative to the root. Write
+commands need `--yes` without a TTY.
 """
 
 import json
@@ -34,17 +35,19 @@ def video_insert_argv(final: Path, package: dict) -> list[str]:
     """`yutu video insert` for a validated YouTube package; the thumbnail is relative to the video."""
     argv = [
         "yutu", "video", "insert",
-        "--file", str(final),
+        "--file", path_under_root(final),
         "--title", package["title"],
         "--description", package["description"],
         "--tags", ",".join(package["tags"]),
         "--categoryId", str(package["category_id"]),
         "--privacy", package["privacy"],
     ]  # fmt: skip
+    if package.get("language"):
+        argv += ["--language", package["language"]]
     if package["publish_at"]:
         argv += ["--publishAt", package["publish_at"]]
     if package["thumbnail"]:
-        argv += ["--thumbnail", str(final.parent / package["thumbnail"])]
+        argv += ["--thumbnail", path_under_root(final.parent / package["thumbnail"])]
     if package["playlist_id"]:
         argv += ["--playlistId", package["playlist_id"]]
     flags = [
@@ -52,6 +55,11 @@ def video_insert_argv(final: Path, package: dict) -> list[str]:
         f"--containsSyntheticMedia={str(package['ai_disclosure']).lower()}",
     ]
     return [*argv, *flags, "--output", "json", "--yes"]
+
+
+def path_under_root(path: Path) -> str:
+    """yutu refuses a media path that starts with `/`, even when `YUTU_ROOT` is `/`."""
+    return str(path.resolve().relative_to("/"))
 
 
 def upload_video(
@@ -99,7 +107,7 @@ def upload_captions(
     """`uploaded`, or why not: the video is already up, so a failure here must not fail the post."""
     argv = [
         "yutu", "caption", "insert",
-        "--file", str(final.parent / package["captions"]),
+        "--file", path_under_root(final.parent / package["captions"]),
         "--videoId", video_id,
         "--language", package["captions_language"],
         "--name", package["captions_language"],

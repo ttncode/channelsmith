@@ -13,7 +13,7 @@ from doctor import TESTING_TOKEN_LIFETIME
 from lessons import lessons_due, read_lessons
 from metrics import latest_records
 from platform_rules import rules_to_recheck
-from published import is_published
+from published import is_published, read_record
 from script_process import PHRASE_WORDS, phrases, words
 from snapshot import format_instant, parse_instant, read_snapshots
 from weekly_review import published_videos
@@ -51,6 +51,7 @@ def channel_row(root: Path, channel_md: Path, profile: dict, now: datetime) -> d
         "live_posts": len(posts),
         "last_post": last_post(channel_dir, posts[-1]) if posts else None,
         "lessons_due": lessons_due(channel_dir, profile["platform"], now=now) if posts else [],
+        "go_live_unknown": go_live_unknown(channel_dir),
         "sign_in_expires": sign_in_expiry(channel_dir, profile),
         "brake": brake_status(root, profile["id"]),
     }
@@ -70,6 +71,16 @@ def last_post(channel_dir: Path, record: dict) -> dict:
         "go_live_at": record["go_live_at"],
         "views": measured["views"] if measured else noted[-1] if noted else None,
     }
+
+
+def go_live_unknown(channel_dir: Path) -> list[str]:
+    """Uploaded ideas with no go-live time: comment passes, lessons and reviews skip them."""
+    records = map(read_record, sorted((channel_dir / "published").glob("*.yaml")))
+    return [
+        record["idea_id"]
+        for record in records
+        if record.get("status") == "published" and not record.get("go_live_at")
+    ]
 
 
 def sign_in_expiry(channel_dir: Path, profile: dict) -> str | None:

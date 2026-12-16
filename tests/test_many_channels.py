@@ -11,7 +11,7 @@ from auth import record_auth
 from lessons import lessons_due, read_lessons, record_lesson
 from overview import overview
 from package import read_package
-from published import is_published, record_owner_post
+from published import is_published, record_owner_post, record_publication
 from sharing import share_video
 from tiktok_publish import write_package
 from workspace import (
@@ -165,6 +165,19 @@ def test_overview_shows_every_channel_the_calendar_and_clashes(root):
     assert sum(text.startswith("same topic") for text in page["clashes"]) == 1
 
 
+def test_overview_names_an_uploaded_video_with_no_go_live_time(root):
+    youtube = channel(root, "youtube")
+    record_publication(
+        youtube.parent, IDEA, platform="youtube", status="published",
+        details={"url": "u", "video_id": "9", "go_live_at": None}, now=NOW,
+    )  # fmt: skip
+
+    assert overview(root, [youtube], now=NOW)["channels"][0]["go_live_unknown"] == [IDEA]
+
+    post(youtube, NOW - timedelta(hours=1))
+    assert overview(root, [youtube], now=NOW)["channels"][0]["go_live_unknown"] == []
+
+
 def test_a_shared_video_on_two_channels_is_not_a_clash(root):
     for platform in ("youtube", "instagram"):
         add_idea(channel(root, platform))
@@ -279,4 +292,5 @@ def test_captions_failure_never_fails_the_upload(tmp_path):
     )  # fmt: skip
 
     assert uploaded["video_id"] == "v1" and "quota" in uploaded["captions"]
-    assert "--isAutoSynced=false" in calls[1] and str(tmp_path / "en.srt") in calls[1]
+    assert "--isAutoSynced=false" in calls[1]
+    assert str(tmp_path / "en.srt").removeprefix("/") in calls[1]
