@@ -25,6 +25,7 @@ from approval_queue import (
 from package import release_time
 from snapshot import format_instant
 
+# The owner answered, in a terminal or in the chat; the stored word predates chat answers.
 CONFIRMED_BY = "terminal"
 ATTEMPTS = 3
 CHOOSE = re.compile(r"(?:choose\s+)?(\d+)")
@@ -42,11 +43,11 @@ def open_terminal() -> TextIO:
         )
     except OSError:
         raise ValueError(
-            "this needs the owner, in your own terminal: run "
-            "`channelsmith <command>` there (or, without the launcher, "
-            '`uv run --project "<plugin>" python "<plugin>/scripts/channelsmith.py" <command>`), '
-            "where <command> is `approve`, `consent faq-replies`, `brake clear`, `auth bluesky` "
-            "or `auth mastodon`"
+            "this needs the owner's answer: ask them in the chat and pass their words with "
+            "`--answer` (`approve --item <file name>`, `consent faq-replies`, `brake clear`). "
+            "A password or token (`auth bluesky`, `auth mastodon`) is typed in your own terminal: "
+            "`channelsmith <command>` (or, without the launcher, "
+            '`uv run --project "<plugin>" python "<plugin>/scripts/channelsmith.py" <command>`)'
         ) from None
 
 

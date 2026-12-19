@@ -11,7 +11,7 @@ Every `channelsmith …` line means:
 uv run --quiet --project "${CLAUDE_PLUGIN_ROOT}" python "${CLAUDE_PLUGIN_ROOT}/scripts/channelsmith.py" …
 ```
 
-Nothing goes public without the owner's approval (design principle 3). The owner approves in their own terminal with `channelsmith approve` (see `/channel approve`); `publish run` posts only items approved there. A plugin hook also refuses edits to queue files, yutu write commands and yutu MCP write tools: it is defence in depth, not the boundary.
+Nothing goes public without the owner's approval (design principle 3). Ask the owner in the chat and record their answer with `channelsmith approve` (see `/channel approve`); `publish run` posts only items approved that way. A plugin hook also refuses edits to queue files, yutu write commands and yutu MCP write tools: every approval goes through that one command.
 
 ## 1. Queue
 

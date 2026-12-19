@@ -1191,6 +1191,68 @@ def test_consent_needs_the_owners_terminal(workspace, capsys, monkeypatch):
     assert "your own terminal" in output(capsys)["error"]
 
 
+def queue_niche_decision(workspace, capsys, tmp_path) -> tuple[list[str], str]:
+    body = tmp_path / "body.md"
+    body.write_text("Pick one", encoding="utf-8")
+    start = ["--start", str(channel_dir(workspace))]
+    add = ["queue", "add", "--kind", "decision", "--title", "Niche", "--body-file", str(body)]
+    run(capsys, *add, "--option", "history", "--option", "space", *start)
+    return start, Path(output(capsys)["path"]).name
+
+
+def test_the_owners_chat_answer_decides_one_item(workspace, capsys, tmp_path):
+    start, name = queue_niche_decision(workspace, capsys, tmp_path)
+    decide = ["approve", "--item", name, "--choice", "2", "--answer", "the second one", *start]
+
+    assert run(capsys, *decide) == 0
+    assert output(capsys) == {"status": "approved", "choice": 2}
+    run(capsys, "queue", "list", "--status", "approved", *start)
+    assert output(capsys)["items"][0]["answer"] == "the second one"
+
+
+def test_a_chat_decision_needs_the_owners_words(workspace, capsys, tmp_path):
+    start, name = queue_niche_decision(workspace, capsys, tmp_path)
+
+    assert run(capsys, "approve", "--item", name, "--choice", "2", *start) == 2
+    assert "--answer" in output(capsys)["error"]
+
+
+def test_an_unattended_run_never_answers_for_the_owner(workspace, capsys, tmp_path, monkeypatch):
+    import autopilot
+
+    start, name = queue_niche_decision(workspace, capsys, tmp_path)
+    run(capsys, "brake", "set", "--reason", "QC failed", *start)
+    capsys.readouterr()
+    monkeypatch.setenv(autopilot.AUTOPILOT_ENV, "1")
+
+    for attempt in (
+        ["approve", "--item", name, "--choice", "2", "--answer", "yes"],
+        ["consent", "faq-replies", "--answer", "I consent"],
+        ["brake", "clear", "--answer", "y"],
+    ):
+        assert run(capsys, *attempt, *start) == 2
+        assert "unattended" in output(capsys)["error"]
+
+
+def test_consent_and_brake_clear_take_the_owners_chat_answer(workspace, capsys):
+    start = ["--start", str(channel_dir(workspace))]
+    run(capsys, "brake", "set", "--reason", "QC failed", *start)
+    capsys.readouterr()
+
+    assert run(capsys, "consent", "faq-replies", "--answer", "I consent", *start) == 0
+    assert output(capsys)["faq_replies"]
+    assert run(capsys, "brake", "clear", "--answer", "y", *start) == 0
+    assert output(capsys)["still_braked"] == []
+    assert run(capsys, "brake", "clear", "--answer", "not sure", *start) == 0
+
+
+def test_one_chat_answer_covers_every_channel_the_command_asks_about():
+    answer = channelsmith.ChatAnswer("y\n")
+    answer.write("Clear the brake? y / n: ")
+
+    assert [answer.readline(), answer.readline()] == ["y\n", "y\n"]
+
+
 def test_brake_stops_autopilot(workspace, capsys):
     start = ["--start", str(channel_dir(workspace))]
 

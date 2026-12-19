@@ -56,5 +56,5 @@ def ensure_not_braked(workspace: Path, channel_id: str) -> None:
     status = brake_status(workspace, channel_id)
     if status:
         raise ValueError(
-            f"the safety brake stops {channel_id}: {status['reason']} (the owner runs `channelsmith brake clear`)"
+            f"the safety brake stops {channel_id}: {status['reason']} (only the owner clears it: ask them, then `channelsmith brake clear --answer <their words>`)"
         )

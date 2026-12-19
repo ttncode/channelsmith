@@ -1,35 +1,37 @@
-"""The script process: brief, draft, separate review, originality, then the owner's approval.
+"""The script process: brief, draft, originality, then the owner's approval.
 
-Files in `videos/<idea-id>/`: `brief.yaml` (sources, questions, hooks, claims), `script.md`
-(each numbered line is spoken) and `script-review.yaml` (a fresh agent's verdicts, saved by
-`channelsmith script review`). The owner approves one exact script and brief; changing either
-asks for a new review and a new approval. Nothing is voiced or rendered before that.
+Files in `videos/<idea-id>/`: `brief.yaml` (the idea one-pager, title, spine and hooks of the
+script guides in `skills/script/guides/`) and `script.md` (each numbered line is spoken). The
+owner approves one exact script and brief; changing either asks for a new approval. Nothing is
+voiced or rendered before that.
 """
 
 import hashlib
 import re
 import unicodedata
 from collections.abc import Iterator
-from datetime import datetime
 from pathlib import Path
 
 import approval_queue
 import yaml
 from metrics import latest_records
-from package import expect
-from snapshot import format_instant, read_snapshots
+from snapshot import read_snapshots
 from transcripts import read_references
 
 # `SCRIPT.md` is how channels made before this process named it.
 SCRIPT_NAMES = ("script.md", "SCRIPT.md")
 BRIEF_FILE = "brief.yaml"
-REVIEW_FILE = "script-review.yaml"
 SHARED_FILE = "shared.yaml"
 ORIGIN = "script"
-SOURCE_KINDS = ("competitor", "research", "own")
-MIN_SOURCES = 3
-MAX_COMPETITORS = 1
-MIN_QUESTIONS = 5
+# The one-pager lines of guide 02 and the packaging of guide 03 the script is written from.
+BRIEF_TEXTS = {
+    "idea": "say in one sentence the pain point solved or the rabbit hole opened",
+    "lens": "say why this video is different from the others on its topic",
+    "mechanism": "say what pulls the viewer to the end",
+    "title": "choose the title before the script",
+    "last_line": "write the last line before the middle",
+}
+SPINE_LINES = 5
 MIN_HOOKS = 5
 # This many words in a row shared with someone else's text reads as a copy, not a common phrase.
 COPIED_RUN_WORDS = 8
@@ -46,7 +48,6 @@ SPOKEN_LINE = re.compile(
 # shortcut: Chinese and Japanese count one character as a word, so 8 in a row is a low bar there;
 # raise the run length for them when such a channel exists.
 WORD = re.compile(r"[぀-ヿ㐀-鿿]|[^\W_]+")
-VERDICTS = ("supported", "wrong", "unsure")
 
 
 def script_path(video_dir: Path) -> Path:
@@ -62,11 +63,11 @@ def spoken_lines(text: str) -> list[str]:
 
 
 def check_script(channel_dir: Path, idea_id: str) -> dict:
-    """What code can judge: a complete brief, a source per claim, and no copied wording."""
+    """What code can judge: a complete brief and no copied wording."""
     video_dir = channel_dir / "videos" / idea_id
     brief = read_mapping(video_dir / BRIEF_FILE)
     lines = spoken_lines(script_path(video_dir).read_text(encoding="utf-8"))
-    problems = brief_problems(brief, len(lines))
+    problems = brief_problems(brief)
     if not lines:
         problems.append("the script has no numbered lines: number each spoken line")
 
@@ -81,61 +82,24 @@ def check_script(channel_dir: Path, idea_id: str) -> dict:
     return {"ok": not problems, "problems": problems, "lines": len(lines), "like_ours": refills}
 
 
-def brief_problems(brief: dict, line_count: int) -> list[str]:
-    sources = brief.get("sources") or []
-    if not isinstance(sources, list) or not all(isinstance(source, dict) for source in sources):
-        return ["sources must be a list of {url, kind, takeaway}"]
-    hooks, questions = brief.get("hooks") or [], brief.get("questions") or []
-    if not is_texts(hooks) or not is_texts(questions):
-        return ["hooks and questions must be lists of text: put quotes around one with a colon"]
-    competitors = [source for source in sources if source.get("kind") == "competitor"]
+def brief_problems(brief: dict) -> list[str]:
+    hooks, spine = brief.get("hooks") or [], brief.get("spine") or []
+    if not is_texts(hooks) or not is_texts(spine):
+        return ["hooks and spine must be lists of text: put quotes around one with a colon"]
     chosen = brief.get("hook")
     rules = {
-        "promise: say in one line what the viewer gets": bool(brief.get("promise")),
-        "adds: say what this video adds that its sources do not have": bool(brief.get("adds")),
-        f"sources: at least {MIN_SOURCES}, each with a url, a kind and a takeaway": len(sources)
-        >= MIN_SOURCES
-        and all(is_source(source) for source in sources),
-        f"sources: at most {MAX_COMPETITORS} competitor video": len(competitors) <= MAX_COMPETITORS,
-        f"questions: at least {MIN_QUESTIONS} a viewer would ask": len(set(questions))
-        >= MIN_QUESTIONS,
+        **{f"{name}: {rule}": bool(brief.get(name)) for name, rule in BRIEF_TEXTS.items()},
+        f"spine: {SPINE_LINES} lines (situation, desire, conflict, change, result)": len(spine)
+        == SPINE_LINES,
         f"hooks: at least {MIN_HOOKS} different ones": len(set(hooks)) >= MIN_HOOKS,
         "hook: the number of the chosen hook": isinstance(chosen, int)
         and 1 <= chosen <= len(hooks),
     }
-    return [rule for rule, kept in rules.items() if not kept] + claim_problems(
-        brief, sources, line_count
-    )
+    return [rule for rule, kept in rules.items() if not kept]
 
 
 def is_texts(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(text, str) for text in value)
-
-
-def is_source(source: dict) -> bool:
-    return (
-        source.get("kind") in SOURCE_KINDS
-        and bool(source.get("url"))
-        and bool(source.get("takeaway"))
-    )
-
-
-def claim_problems(brief: dict, sources: list[dict], line_count: int) -> list[str]:
-    """Every factual line names a source that is not a competitor's video."""
-    claims = brief.get("claims")
-    if not isinstance(claims, list) or not all(isinstance(claim, dict) for claim in claims):
-        return ["claims: list each factual line as {line, claim, source}, or [] when there is none"]
-    citable = {str(source.get("url")) for source in sources if source.get("kind") != "competitor"}
-    problems = []
-    for number, claim in enumerate(claims, 1):
-        line = claim.get("line")
-        if not isinstance(line, int) or not 1 <= line <= line_count:
-            problems.append(f"claim {number}: line must be a spoken line from 1 to {line_count}")
-        if not claim.get("claim"):
-            problems.append(f"claim {number}: claim must say the fact")
-        if str(claim.get("source")) not in citable:
-            problems.append(f"claim {number}: source must be one of the research or own sources")
-    return problems
 
 
 def words(text: str) -> list[str]:
@@ -218,71 +182,13 @@ def refill_shares(lines: list[str], others: list[tuple[str, list[str]]]) -> list
     ]
 
 
-def record_review(channel_dir: Path, idea_id: str, review: object, *, now: datetime) -> dict:
-    """Save a fresh reviewer's verdicts on the script as it is now.
-
-    Raises ValueError when a claim has no verdict with evidence, or the structure was not compared.
-    """
-    video_dir = channel_dir / "videos" / idea_id
-    claims = read_mapping(video_dir / BRIEF_FILE).get("claims") or []
-    expect(isinstance(review, dict), "a review is {claims, structure, problems}")
-    verdicts = review.get("claims") or []
-    if len(verdicts) != len(claims) or not all(is_verdict(verdict) for verdict in verdicts):
-        raise ValueError(
-            f"claims needs {len(claims)} verdicts in the brief's order, each with verdict "
-            f"({', '.join(VERDICTS)}) and evidence"
-        )
-    structure = review.get("structure")
-    if (
-        not isinstance(structure, dict)
-        or not isinstance(structure.get("same_beats"), bool)
-        or not structure.get("note")
-    ):
-        raise ValueError("structure needs same_beats (true or false) and a note on what differs")
-    problems = review.get("problems") or []
-    expect(isinstance(problems, list), "problems must be a list")
-
-    passed = (
-        all(verdict["verdict"] == "supported" for verdict in verdicts)
-        and not structure["same_beats"]
-        and not problems
-    )
-    saved = {
-        "script_sha256": script_digest(video_dir),
-        "reviewed_at": format_instant(now),
-        "passed": passed,
-        "claims": verdicts,
-        "structure": structure,
-        "problems": problems,
-    }
-    (video_dir / REVIEW_FILE).write_text(
-        yaml.safe_dump(saved, sort_keys=False, allow_unicode=True), encoding="utf-8"
-    )
-    return saved
-
-
-def is_verdict(verdict: object) -> bool:
-    return (
-        isinstance(verdict, dict)
-        and verdict.get("verdict") in VERDICTS
-        and bool(verdict.get("evidence"))
-    )
-
-
 def queue_script(channel_dir: Path, idea_id: str) -> Path:
-    """Queue the script for the owner. Raises ValueError until the checks and the review pass."""
+    """Queue the script for the owner. Raises ValueError until the checks pass."""
     checked = check_script(channel_dir, idea_id)
     if not checked["ok"]:
         raise ValueError("the script is not ready:\n- " + "\n- ".join(checked["problems"]))
     video_dir = channel_dir / "videos" / idea_id
     digest = script_digest(video_dir)
-    review = read_review(video_dir)
-    if review.get("script_sha256") != digest:
-        raise ValueError("no review of this exact script: have a fresh agent review it")
-    if not review.get("passed"):
-        raise ValueError(
-            f"the review did not pass: fix what {REVIEW_FILE} lists, then review again"
-        )
     if any(
         item["payload"]["sha256"] == digest and item["status"] in ("pending", "approved")
         for item in script_items(channel_dir, idea_id)
@@ -292,24 +198,23 @@ def queue_script(channel_dir: Path, idea_id: str) -> Path:
         channel_dir,
         kind="decision",
         title=f"Script {idea_id}",
-        body=script_card(video_dir, review),
+        body=script_card(video_dir),
         origin=ORIGIN,
         payload={"idea_id": idea_id, "sha256": digest},
     )
 
 
-def script_card(video_dir: Path, review: dict) -> str:
+def script_card(video_dir: Path) -> str:
     brief = read_mapping(video_dir / BRIEF_FILE)
     # The whole file: what the owner approves is all of it, not only the numbered lines.
     script = script_path(video_dir).read_text(encoding="utf-8")
     return "\n".join(
         [
-            f"promise: {brief['promise']}",
-            f"adds: {brief['adds']}",
+            f"title: {brief['title']}",
+            f"idea: {brief['idea']}",
+            f"lens: {brief['lens']}",
             f"hook: {brief['hooks'][brief['hook'] - 1]}",
-            f"review: {len(review['claims'])} claims supported; {review['structure']['note']}",
-            "sources:",
-            *(f"- {source['kind']}: {source['url']}" for source in brief["sources"]),
+            *(f"source: {source}" for source in brief.get("sources") or []),
             "script:",
             script.strip(),
         ]
@@ -343,16 +248,11 @@ def script_is_approved(channel_dir: Path, idea_id: str) -> bool:
 
 
 def script_digest(video_dir: Path) -> str:
-    """The script and its brief together: new claims or sources need a new review too."""
+    """The script and its brief together: a change to either needs a new approval."""
     brief = video_dir / BRIEF_FILE
     digest = hashlib.sha256(script_path(video_dir).read_bytes())
     digest.update(brief.read_bytes() if brief.is_file() else b"")
     return digest.hexdigest()
-
-
-def read_review(video_dir: Path) -> dict:
-    path = video_dir / REVIEW_FILE
-    return read_mapping(path) if path.is_file() else {}
 
 
 def read_mapping(path: Path) -> dict:

@@ -57,10 +57,12 @@ For a video shared from another channel, write this channel's own text from the 
 
 ## YouTube
 
-- **Title**: keeps the hook's promise; draw on `research/patterns.md` title patterns, never copy a competitor's title.
-- **Description**: the first two lines carry the promise; then chapter lines when the owner gives the times (long videos only; never guess a time); then sources for any fact.
+Follow `${CLAUDE_PLUGIN_ROOT}/skills/script/guides/03-Packaging-Title-Thumbnail-Description.md`.
+
+- **Title**: the one chosen before the script (`title` in `videos/<idea-id>/brief.yaml`), checked against the finished video with the guide's honesty test; keep its `title_backups` in `package.md` to swap in. Without a brief, write 15–20 and choose by the guide. Never copy a competitor's title.
+- **Description**: the guide's template. The first two lines restate the promise with the phrase people search for; then chapter lines when the owner gives the times (long videos only; never guess a time); then the brief's `sources` for any fact.
 - **Tags**: a few, specific to the topic.
-- **Thumbnail brief**: one subject, at most 4 words of text, and what makes it different from the outliers' thumbnails.
+- **Thumbnail brief**: the brief's `thumbnail` concept by the guide's rules: one idea, zero to four words that do not repeat the title, readable at phone size, and what makes it different from the outliers' thumbnails. For a short, the first frame and first line are the packaging.
 - Scrub the title and description with the `humanizer` skill; it is for written copy.
 - **Go-live time**: ask the owner when the video should go public and write it as `publish_at`, with its time zone. Without it a private video stays private until the owner changes it in Studio, and the plugin does not know when it went live.
 
@@ -71,4 +73,4 @@ For a video shared from another channel, write this channel's own text from the 
 
 Ask the owner whether the video has realistic altered or synthetic content before writing `ai_disclosure`; without their answer, leave the field out so `publish queue` refuses the package.
 
-Next: the `preflight` skill. The owner approves the package with the video in the weekly batch.
+Next: the `preflight` skill. The owner approves the package with the video, in the chat (see `/channel approve`).

@@ -32,7 +32,7 @@ A workspace made before that date needs three changes by hand: move each `render
 
 **Scripts and preflight** (owner decision, 2026-12-14). The plugin researches, writes and checks scripts, and stops at the owner's approval; production stays outside.
 
-- *Script:* a brief with at least 3 sources and at most 1 competitor, questions before the outline, a source per claim, a separate reviewer, then the owner. Code refuses 8 words in a row shared with a saved competitor text and a script with more than 25 % of its four-word phrases in one of our last five. On 15 real scripts and their competitor captions this raised no false alarm. It cannot see a translated copy or a copied structure; the reviewer judges that.
+- *Script:* the method of the guides in `skills/script/guides/` (adopted 2026-12-19, after the owner compared both on the same idea): angle, title and thumbnail first, a five-line spine, five hooks, the last line before the middle, line, humor and edit passes, a 20-point scorecard, then the owner. Code refuses an incomplete brief, 8 words in a row shared with a saved competitor text and a script with more than 25 % of its four-word phrases in one of our last five. Sourced claims and the separate reviewer were dropped with the old method. It cannot see a translated copy or a copied structure; the reviewer judges that.
 - *Preflight:* `platforms/*.yaml`, then the brand's and the channel's `preflight.yaml`. A later file can raise a plugin check, never weaken it. Reviewer answers are bound to the exact files; blockers cannot be waived; owner checks are printed on the approval card. The answers and waivers are files the agent can write: the boundary is still the owner's approval (section 5.4), which shows waivers and failed advice.
 - *One video, many posts:* only between channels of one brand, each with its own text, preflight, approval and record.
 - *Instagram:* package mode only. Uploading a local file is documented for Facebook Login apps with a linked Page, and posts of an app in Development mode are visible only to its own users (Meta docs, read 2026-12-13).
@@ -192,7 +192,7 @@ The owner needs four commands. The step commands exist for control and debugging
 |---|---|
 | `/channel` (alias `/channel next`) | Reads the channel's state: launch phase, queue, last runs and failed checks. It does the next thing that needs no human, then shows what is waiting on the owner, if anything. This is the default way to use the plugin. |
 | `/channel init` | A wizard that creates the workspace, the brand and the channel with good defaults. It asks for only four things: platform, handle, language and presentation. It then installs or checks yutu, the companion plugins and the Python dependencies, and walks the owner through OAuth. |
-| `/channel approve` | Shows everything pending in one list: the batch, the replies and the decisions. The owner answers each item with `y` for all, `n`, `edit <n>` or `skip`. One command clears the whole queue. |
+| `/channel approve` | Shows everything pending in one list: the batch, the replies and the decisions. The owner answers in the chat (approve, reject, an option number, or `edit <n>`), and the skill records each answer (5.4). |
 | `/channel autopilot on\|off` | Installs or removes the cron jobs below for every channel in the workspace. |
 | `/channel doctor` | Checks tools, tokens, quota left, provider keys and the VPN reachability of TikTok, and prints one fix per failure. |
 
@@ -270,30 +270,20 @@ These are the only places the plugin stops for the owner. Each one exists becaus
 
 ### 5.4 The approval boundary
 
-The agent's CLI writes the queue: it queues pending items, records outcomes and takes posting locks there. So the queue cannot hold the proof that the owner said yes. That proof is a **decision record**, which only the owner's terminal program writes: `channelsmith approve` writes `<home>/.config/channelsmith/decisions/<channel-id>/<item stem>.json` (directories `0700`, file `0600`, never through a symlink), with the item's name, its `created_at`, the verdict and a hash of everything its card was built from (kind, title, body, options, origin, payload). The home comes from the account database, not `$HOME`, which the agent sets for the commands it runs. The record is written before the queue changes, and only when the item is still exactly what its card showed; the card shows the payload itself, a batch's card each item it covers, with control characters as escapes.
+The owner approves in the chat. The skill shows each pending item in full, asks, and records the owner's own words with `channelsmith approve --item <file name> --answer "…"` (`--choice <n>` for an option, `--reject` for a no). `consent faq-replies` and `brake clear` take `--answer` the same way. Without `--answer`, each of them still asks in a terminal. Passwords and tokens (`auth bluesky`, `auth mastodon`) are typed in a terminal only.
 
+The owner chose this on 2026-12-19, in place of approvals typed in their own terminal: they answered yes there every time, so the extra step bought them nothing. **What it gives up:** the command that records an approval now runs in the agent's shell, so nothing technical stops an agent that follows an instruction hidden in a comment or transcript from recording one. Principle 8, the skills' rule to record only an answer given in the conversation, and the checks below are what is left.
+
+- **The decision record** is still the proof that posting needs: `channelsmith approve` writes `<home>/.config/channelsmith/decisions/<channel-id>/<item stem>.json` (directories `0700`, file `0600`, never through a symlink), with the item's name, its `created_at`, the verdict and a hash of everything its card is built from (kind, title, body, options, origin, payload). The home comes from the account database, not `$HOME`. The session must be able to write there: `channelsmith doctor` reports `decisions-writable`.
 - Every posting command (`publish run`, `engage post`, `engage moderate`, `manage apply`) needs an approve record matching the item as it is now. An item that only says `status: approved`, an item changed after its decision (its kind included), and a record copied to another item are refused. Under `auto_approve.publish: never` a batch approves nothing.
 - A weekly batch lists each item with its payload hash, and its record covers them: an item changed after the batch was approved is refused.
 - FAQ answers count only with a record. A reply batch decided by the FAQ auto-reply rule (5.2) has no record; it posts only when every reply quotes such an answer word for word and the rule's other conditions hold.
-- **The OS rule** makes the records unwritable to the agent. The owner adds it to their own Claude Code settings, with their home's absolute path (on Linux and WSL2 a `denyWrite` entry takes a literal path or a trailing `/**`, and a path missing when the session starts has no effect, so `channelsmith doctor` creates the directory first):
-
-```json
-{
-  "sandbox": {
-    "enabled": true,
-    "filesystem": {"denyWrite": ["/home/<you>/.config/channelsmith/decisions"]}
-  },
-  "permissions": {
-    "deny": ["Edit(//home/<you>/.config/channelsmith/decisions/**)"]
-  }
-}
-```
-
-  `denyWrite` binds the agent's Bash commands; the `Edit(...)` rule binds its Write and Edit tools, which run outside the sandbox (Claude Code sandboxing and permissions docs, read 2026-11-28). A command the agent runs outside the sandbox is not bound by `denyWrite`; whether it may run depends on the permission mode (an allow rule that matches a command also allows its unsandboxed retry, and `bypassPermissions` asks nobody), so for scheduled or headless runs `"allowUnsandboxedCommands": false` belongs in the settings, at the cost of every unsandboxed command the owner otherwise allows. The owner's terminal is not sandboxed, so `approve` still writes. `channelsmith doctor` run from an agent session reports `decisions-protected` and prints these entries while the directory is writable.
-- **The hook** (`hooks/approval_guard.py`) is defence in depth: it refuses Write, Edit, MultiEdit and NotebookEdit into a queue, a token, the brake or the decision records after resolving the path, and shell text that names them. Quoting, globs, variables and interpreters get past text matching.
-- **Not covered yet:**
-  - **An agent that runs its own code.** Every check above runs inside a process the agent starts, and that process can read the channel's OAuth tokens. An agent that writes its own script can call the platform with them and skip every check. Closing this means posting only from the owner's terminal and denying the agent's sandbox read access to the credentials (task: approve-and-post).
-  - **Replay.** A record is never used up: an agent that sets a posted item back to `approved` gets it posted again. The CLI cannot mark a record used, since it cannot write there.
+- **Unattended runs never approve.** Under `CHANNELSMITH_AUTOPILOT` the code refuses `approve --item`, `consent faq-replies --answer` and `brake clear --answer`.
+- **The hook** (`hooks/approval_guard.py`) keeps every approval on that one command: it refuses Write, Edit, MultiEdit and NotebookEdit into a queue, a token, the brake or the decision records after resolving the path, and shell text that names them. Quoting, globs, variables and interpreters get past text matching.
+- **Not covered:**
+  - **An approval the owner did not give.** See above: the agent can run the approve command.
+  - **An agent that runs its own code.** Every check runs inside a process the agent starts, and that process can read the channel's OAuth tokens.
+  - **Replay.** A record is never used up: an agent that sets a posted item back to `approved` gets it posted again.
   - **FAQ auto-replies** are checked against their daily cap when queued, not when posted.
   - **The brake** can be deleted by anyone who can write the workspace; scheduled runs then go on, while every post still needs a decision.
 
@@ -478,7 +468,7 @@ Comment channels only: no videos, publish and weekly review refuse them.
 
 ### 8.4 Plan and learn from the best (`ideate-plan`, `research-competitors`)
 
-1. **Plan.** Ideas come from `gaps.md`, the trends brief, `comments/themes-*.md` and `learnings.md`. Each idea gets a pillar, a format and a target date. The owner approves the plan, including each hook and outline, in the weekly batch. An idea moves `proposed` → `approved` → `ready` (the owner's video is in place) or `dropped`.
+1. **Plan.** Ideas come from `gaps.md`, the trends brief, `comments/themes-*.md` and `learnings.md`. Each idea gets a pillar, a format and a target date. The owner approves the plan, including each idea one-pager and hook (guides 02 and 04), in the chat. An idea moves `proposed` → `approved` → `ready` (the owner's video is in place) or `dropped`.
 2. **Collect reference transcripts.** For each outlier scoring 5× or more in `outliers.csv`, the plugin fetches a timed transcript.
    - YouTube: `yt-dlp --write-auto-subs --skip-download`, falling back to youtube-transcript-api.
    - TikTok: the provider's `transcript-intelligence`.
@@ -506,7 +496,7 @@ The owner's finished video is `videos/<idea-id>/video.mp4`. The `package` skill 
 - YouTube: title, description, tags, category, privacy, an optional `publish_at`, the AI-disclosure flag and a thumbnail brief, all scrubbed with `humanizer`. Chapter lines go in only when the owner gives the times.
 - TikTok: the post package (6.2), with `tt-caption-writer`.
 
-Code validates the file against the platform's limits. The owner decides the AI-disclosure flag (6.1) and approves the package with the video in the weekly batch.
+Code validates the file against the platform's limits. The owner decides the AI-disclosure flag (6.1) and approves the package with the video in the chat. The title and thumbnail concept come from the script's brief (guide 03).
 
 ### 8.6 Publish (`publish`)
 

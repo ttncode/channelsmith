@@ -99,31 +99,27 @@ def run_checks(
 
 
 def decisions_check() -> dict:
-    """The owner's decision records must be unwritable to the agent; run from an agent session."""
+    """Approvals given in chat are recorded from this session, so it must be able to write them."""
     directory = decisions_root()
-    rules = (
-        f'sandbox.filesystem.denyWrite ["{directory}"] and '
-        f'permissions.deny ["Edit(/{directory}/**)"]'
-    )
     try:
         written = probe_write(directory)
     except OSError as error:
         detail = f"cannot test {directory}: {error}"
         return check(
-            "decisions-protected", False, detail, "fix the error above, then run doctor again"
+            "decisions-writable", False, detail, "fix the error above, then run doctor again"
         )
-    if not written:
-        detail = (
-            f"{directory} is not writable from here; the agent's file tools and any command run "
-            f"outside the sandbox are not tested, so keep these in your settings: {rules}"
-        )
-        return check("decisions-protected", True, detail)
-    fix = f"add to your own Claude Code settings (design §5.4): {rules}"
-    return check("decisions-protected", False, f"{directory} is writable from this session", fix)
+    if written:
+        return check("decisions-writable", True, str(directory))
+    detail = f"{directory} is not writable from this session: an approval cannot be recorded"
+    fix = (
+        f'in your Claude Code settings, remove "{directory}" from sandbox.filesystem.denyWrite '
+        "and permissions.deny, and add its parent to sandbox.filesystem.allowWrite"
+    )
+    return check("decisions-writable", False, detail, fix)
 
 
 def probe_write(directory: Path) -> bool:
-    """Whether a file could be written in the directory (created first: a sandbox rule needs it).
+    """Whether a file could be written in the directory, which is created first.
 
     Only the write's own refusal means "no": creating or tightening the directory is best effort,
     and a probe that was written counts as written even when it cannot be removed. Raises
