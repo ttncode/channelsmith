@@ -6,6 +6,7 @@ Usage: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/channelsmith.py" <command> [option
 import argparse
 import csv
 import getpass
+import io
 import json
 import os
 import shutil
@@ -69,15 +70,12 @@ from script_features import script_features, write_features_csv
 from script_process import (
     check_script,
     queue_script,
-    read_review,
-    record_review,
-    script_digest,
     script_is_approved,
 )
 from select_replies import select_replies
 from sharing import share_video
 from snapshot import append_snapshots, parse_instant, read_snapshots, snapshot_path
-from terminal_approval import approve_interactively, open_terminal
+from terminal_approval import approve_interactively, open_terminal, owner_decides
 from tiktok_publish import exchange_code
 from tools import ToolError
 from transcripts import fetch_youtube_transcript, import_transcript, read_references
@@ -229,12 +227,12 @@ def add_manage_commands(commands) -> None:
 
 def add_autopilot_commands(commands) -> None:
     consenting = commands.add_parser("consent").add_subparsers(required=True)
-    command(consenting, "faq-replies", run_consent_faq)
+    add_answer_argument(command(consenting, "faq-replies", run_consent_faq))
     command(consenting, "revoke", run_consent_revoke)
     braking = commands.add_parser("brake").add_subparsers(required=True)
     command(braking, "status", run_brake_status)
     command(braking, "set", run_brake_set).add_argument("--reason", required=True)
-    command(braking, "clear", run_brake_clear)
+    add_answer_argument(command(braking, "clear", run_brake_clear))
     command(commands, "notify", run_notify).add_argument("--line", action="append", default=[])
     piloting = commands.add_parser("autopilot").add_subparsers(required=True)
     for name, handler in (
@@ -270,11 +268,6 @@ def add_script_commands(commands) -> None:
         ("status", run_script_status),
     ):
         command(scripting, name, handler).add_argument("idea_id")
-    review = command(scripting, "review", run_script_review)
-    review.add_argument("idea_id")
-    review.add_argument(
-        "--file", type=Path, required=True, help="YAML: {claims, structure, problems}"
-    )
 
 
 def add_preflight_commands(commands) -> None:
@@ -414,6 +407,16 @@ def add_queue_commands(commands) -> None:
     listing.add_argument("--status", choices=approval_queue.STATUSES, default="pending")
     approve = command(commands, "approve", run_approve)
     approve.add_argument("--all", action="store_true", help="every channel in the workspace")
+    approve.add_argument("--item", help="a pending item's file name, to decide it from the chat")
+    approve.add_argument("--reject", action="store_true")
+    approve.add_argument("--choice", type=int, help="the option number, from 1")
+    add_answer_argument(approve)
+
+
+def add_answer_argument(parser) -> None:
+    parser.add_argument(
+        "--answer", help="the owner's words in the chat; without it, a terminal asks"
+    )
 
 
 def single_channel(start: Path) -> Path:
@@ -717,7 +720,9 @@ def queue_channels(start: Path, *, everything: bool) -> list[Path]:
 
 
 def run_approve(arguments) -> dict:
-    """The owner answers each pending item in their own terminal (the agent's shell has none)."""
+    """Record the owner's chat answer on one item, or ask about each pending item in a terminal."""
+    if arguments.item:
+        return approve_from_chat(arguments)
     channels = queue_channels(arguments.start, everything=arguments.all)
     items = approval_queue.list_pending([path.parent for path in channels])
     with open_terminal() as tty:
@@ -725,6 +730,45 @@ def run_approve(arguments) -> dict:
             items, tty=tty, now=datetime.now(UTC), already_covered=is_covered_by_batch
         )
     return {"results": results}
+
+
+def approve_from_chat(arguments) -> dict:
+    refuse_unattended()
+    if not arguments.answer:
+        raise ValueError("--item needs --answer: the owner's own words in the chat")
+    queue = single_channel(arguments.start).parent / "queue"
+    decided = owner_decides(
+        queue / Path(arguments.item).name,
+        "reject" if arguments.reject else "approve",
+        answer=arguments.answer,
+        choice=arguments.choice,
+        now=datetime.now(UTC),
+    )
+    return {"status": decided["status"], "choice": decided.get("choice")}
+
+
+def refuse_unattended() -> None:
+    if os.environ.get(autopilot.AUTOPILOT_ENV):
+        raise ValueError("an unattended run cannot answer for the owner: it waits for them")
+
+
+class ChatAnswer(io.StringIO):
+    """The owner's chat answer, read where a terminal would be asked; the prompt is dropped."""
+
+    def write(self, text: str) -> int:
+        return len(text)
+
+    def readline(self, *args) -> str:
+        # One answer covers every channel the command asks about.
+        return self.getvalue()
+
+
+def owner_reply(arguments) -> io.TextIOBase:
+    """The owner's answer from the chat (`--answer`), else their terminal."""
+    if arguments.answer is None:
+        return open_terminal()
+    refuse_unattended()
+    return ChatAnswer(arguments.answer + "\n")
 
 
 def is_covered_by_batch(item: dict) -> bool:
@@ -852,24 +896,12 @@ def idea_channel_dir(arguments) -> Path:
     return idea_video_dir(arguments.start, arguments.idea_id).parent.parent
 
 
-def run_script_review(arguments) -> dict:
-    review = yaml.safe_load(arguments.file.read_text(encoding="utf-8"))
-    return record_review(idea_channel_dir(arguments), arguments.idea_id, review, now=utc_now())
-
-
 def run_script_queue(arguments) -> dict:
     return {"path": str(queue_script(idea_channel_dir(arguments), arguments.idea_id))}
 
 
 def run_script_status(arguments) -> dict:
-    channel_dir = idea_channel_dir(arguments)
-    video_dir = channel_dir / "videos" / arguments.idea_id
-    review = read_review(video_dir)
-    return {
-        "approved": script_is_approved(channel_dir, arguments.idea_id),
-        "review_passed": review.get("passed", False),
-        "review_is_current": review.get("script_sha256") == script_digest(video_dir),
-    }
+    return {"approved": script_is_approved(idea_channel_dir(arguments), arguments.idea_id)}
 
 
 def run_preflight_run(arguments) -> dict:
@@ -1339,9 +1371,9 @@ def run_manage_apply(arguments) -> dict:
 
 
 def run_consent_faq(arguments) -> dict:
-    """The owner's express consent to FAQ auto-replies, typed in their own terminal (§5.2)."""
+    """The owner's express consent to FAQ auto-replies, in their own words (§5.2)."""
     credentials = channel_credentials(arguments.start)
-    with open_terminal() as tty:
+    with owner_reply(arguments) as tty:
         return record_consent(credentials, tty=tty, now=utc_now())
 
 
@@ -1372,7 +1404,7 @@ def run_brake_set(arguments) -> dict:
 def run_brake_clear(arguments) -> dict:
     root, ids = channel_ids(arguments.start)
     cleared, kept = [], []
-    with open_terminal() as tty:
+    with owner_reply(arguments) as tty:
         for channel_id in ids:
             try:
                 clear_brake(root, channel_id, tty=tty)

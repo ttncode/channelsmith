@@ -2,7 +2,7 @@
 
 ![Release](https://img.shields.io/github/v/release/ttncode/channelsmith)
 
-A Claude Code plugin that runs your own channels on YouTube, TikTok, Instagram, Bluesky and Mastodon. It researches niches and trends, plans content, writes sourced scripts, checks and publishes the videos you make, triages comments and drafts replies, and reads your analytics. Nothing goes public until you approve it in your own terminal.
+A Claude Code plugin that runs your own channels on YouTube, TikTok, Instagram, Bluesky and Mastodon. It researches niches and trends, plans content, writes scripts by a tested method, checks and publishes the videos you make, triages comments and drafts replies, and reads your analytics. Nothing goes public until you approve it in the chat.
 
 It does not make videos. You bring the finished `video.mp4`; channelsmith handles everything around it.
 
@@ -13,7 +13,7 @@ It does not make videos. You bring the finished `video.mp4`; channelsmith handle
 | Niche and competitors | Outlier videos from small channels, competitor snapshots, a scored niche with a topic backlog | YouTube (Data API), TikTok (pasted or manual) |
 | Trends | Daily keyless signals from Google Trends, Wikipedia and Hacker News, scored for your niche; a weekly trends brief | all |
 | Planning | Ideas, a weekly plan, titles, descriptions and tags checked against each platform's limits | YouTube, TikTok |
-| Scripts | A sourced brief, five hooks, a separate reviewer, a check against copied wording, your approval before production | YouTube, TikTok, Instagram |
+| Scripts | Angle, title and thumbnail first, a five-line spine, five hooks, line, humor and edit passes, a 20-point scorecard, a check against copied wording, your approval before production | YouTube, TikTok, Instagram |
 | Preflight | File, platform, brand and channel checks before a video can be queued; your own checklist in one YAML file | YouTube, TikTok, Instagram |
 | Publishing | Upload of your video, thumbnail and captions at the time you approved; a ready-to-post folder for TikTok and Instagram | YouTube, TikTok, Instagram |
 | Many channels | One overview and calendar with clashes; one video shared to the brand's other channels; lessons at 48 hours and 28 days | all |
@@ -107,7 +107,7 @@ uv run --project <plugin> python <plugin>/scripts/channelsmith.py launcher insta
 
 It writes `~/.local/bin/channelsmith`. Outside a workspace, commands use the one you last set up or chose with `use`.
 
-If Claude Code runs commands in its sandbox, add your workspace, `~/.cache/uv` and `~/.config/channelsmith` to `sandbox.filesystem.allowWrite` in your settings, and keep `~/.config/channelsmith/decisions` in `denyWrite`: only your own terminal may write approvals there.
+If Claude Code runs commands in its sandbox, add your workspace, `~/.cache/uv` and `~/.config/channelsmith` to `sandbox.filesystem.allowWrite` in your settings. Approvals you give in the chat are recorded in `~/.config/channelsmith/decisions`: if you added it to `denyWrite` or `permissions.deny` for an earlier version, remove it. `channelsmith doctor` checks this as `decisions-writable`.
 
 ## Status
 
@@ -129,7 +129,7 @@ The plugin was renamed from channel-manager to channelsmith in 0.1.0. Move your 
 2. Move `~/.config/channel-manager/<channel-id>/` to `~/.config/channelsmith/<channel-id>/`, or keep the old path in each `channel.md` under `credentials:`.
 3. Approve queued items again. Old decision records are not read, so posting refuses those items until you do.
 4. If autopilot was on, remove the old `channel-manager autopilot` block with `crontab -e`, then run `channelsmith autopilot on`.
-5. Update the `decisions-protected` entry in your Claude Code settings to the new path. `channelsmith doctor` prints the exact entry.
+5. Remove the `decisions` entries from `denyWrite` and `permissions.deny` in your Claude Code settings: approvals are now given in the chat.
 
 ## Development
 

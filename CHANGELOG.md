@@ -4,6 +4,24 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- The 13 script guides in `skills/script/guides/`: attention, ideas, packaging, hooks, story structure, humor, line writing, short and long playbooks, writing for the edit, templates and sources.
+- `approve --item <file name> --answer "…"` (`--choice`, `--reject`), and `--answer` on `consent faq-replies` and `brake clear`.
+
+### Changed
+
+- Approvals are given in the chat. The skill shows each item, asks, and records your words with `approve --item <file name> --answer "…"`; `consent faq-replies` and `brake clear` take `--answer` too. A terminal still works. An unattended run never approves. This removes the guarantee that only your terminal can approve (design §5.4).
+- `doctor` checks `decisions-writable` in place of `decisions-protected`: remove `~/.config/channelsmith/decisions` from `denyWrite` and `permissions.deny` in your Claude Code settings.
+- `script` follows the guides in `skills/script/guides/`: angle and packaging first, a five-line spine, five hooks, line, humor and edit passes, a 20-point scorecard. `brief.yaml` now needs `idea`, `lens`, `mechanism`, `title`, `spine`, `hooks`, `hook` and `last_line`.
+- `ideate-plan` filters ideas and writes each one-pager by guide 02; `package` takes its title and thumbnail from the script's brief by guide 03.
+
+### Removed
+
+- `script review`, `script-review.yaml`, and the `questions`, `claims` and three-source rules of `brief.yaml`.
+
 ## [0.2.1] - 2026-12-16
 
 ### Added
@@ -52,7 +70,8 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 - Autopilot: scheduled passes for the steps above, with a safety brake that stops on any policy, quota or token error.
 - Owner approval for every public action: an item posts only after `channelsmith approve` in your own terminal, and a hook stops the agent from editing the queue, the decision records or the token files.
 
-[Unreleased]: https://github.com/ttncode/channelsmith/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/ttncode/channelsmith/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ttncode/channelsmith/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/ttncode/channelsmith/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ttncode/channelsmith/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ttncode/channelsmith/releases/tag/v0.1.0

@@ -173,13 +173,13 @@ def decide(
     return item
 
 
-# Written only by the owner's terminal program; the owner denies it to the agent's sandbox (§5.4).
+# Written only by `channelsmith approve`, bound to the item as the owner saw it (§5.4).
 DECISIONS_UNDER_HOME = Path(".config") / "channelsmith" / "decisions"
 PRIVATE_DIR = 0o700
 PRIVATE_FILE = 0o600
 APPROVED_AGAIN_HINT = (
     "if it was approved before decision records existed, or changed since, delete it from "
-    "queue/ in your own terminal and queue it again"
+    "queue/ and queue it again"
 )
 
 
@@ -242,7 +242,7 @@ def owner_decision(item_path: Path, item: dict) -> dict | None:
 def require_owner_approval(item_path: Path, item: dict) -> None:
     if owner_decision(item_path, item) is None:
         raise ValueError(
-            f"{item_path} is not approved: no decision from the owner's terminal "
+            f"{item_path} is not approved: no decision of the owner "
             f"(`channelsmith approve`) matches it; {APPROVED_AGAIN_HINT}"
         )
 

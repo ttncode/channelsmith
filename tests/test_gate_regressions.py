@@ -11,7 +11,7 @@ import yaml
 from approval_queue import add_item, read_item, write_item
 from overview import overview
 from preflight import load_checks
-from script_process import check_script, queue_script, record_review, spoken_lines
+from script_process import queue_script, spoken_lines
 from test_many_channels import add_idea, channel, post, root  # noqa: F401
 from test_preflight import (
     by_id,
@@ -21,7 +21,7 @@ from test_preflight import (
     run,
     write_layer,
 )
-from test_script_process import BRIEF, REVIEW, SCRIPT, write_video
+from test_script_process import SCRIPT, write_video
 from workspace import all_channels, rename_channel
 
 NOW = datetime(2026, 12, 14, 9, tzinfo=UTC)
@@ -111,16 +111,8 @@ def test_wrapped_and_bold_lines_are_spoken_too():
 def test_the_card_shows_the_whole_script_the_approval_covers(tmp_path):
     folder = tmp_path / "youtube-acme"
     write_video(folder, "trees", SCRIPT + "Say this too, unnumbered.\n")
-    record_review(folder, "trees", REVIEW, now=NOW)
 
     assert "Say this too, unnumbered." in read_item(queue_script(folder, "trees"))["body"]
-
-
-def test_a_question_that_yaml_reads_as_a_mapping_is_explained(tmp_path):
-    folder = tmp_path / "youtube-acme"
-    write_video(folder, "trees", questions=[{"Doubt": "do trees talk?"}] * len(BRIEF["questions"]))
-
-    assert any("put quotes" in text for text in check_script(folder, "trees")["problems"])
 
 
 def test_rename_is_possible_after_a_batch_was_approved(root):  # noqa: F811

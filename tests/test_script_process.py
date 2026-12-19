@@ -5,7 +5,6 @@ import yaml
 from script_process import (
     check_script,
     queue_script,
-    record_review,
     script_is_approved,
     spoken_lines,
 )
@@ -25,22 +24,16 @@ SCRIPT = """# Trees
 Not copied from the source.
 """
 BRIEF = {
-    "promise": "How trees help each other",
-    "adds": "What the 2019 field study changed",
-    "sources": [
-        {"url": "https://a.example/paper", "kind": "research", "takeaway": "sugar moves"},
-        {"url": "https://b.example/book", "kind": "research", "takeaway": "hub trees"},
-        {"url": "https://c.example/v", "kind": "competitor", "takeaway": "good opening"},
-    ],
-    "questions": ["q1", "q2", "q3", "q4", "q5"],
+    "viewer": "Lan, who walks past the same forest every day",
+    "idea": "Trees feed each other underground",
+    "lens": "What the 2019 field study changed",
+    "mechanism": "three trades, each stranger than the last",
+    "title": "The Forest Runs a Secret Market",
+    "spine": ["a forest", "seedlings want light", "but shade", "old trees feed them", "they live"],
     "hooks": ["h1", "h2", "h3", "h4", "h5"],
     "hook": 2,
-    "claims": [{"line": 1, "claim": "sugar moves", "source": "https://a.example/paper"}],
-}
-REVIEW = {
-    "claims": [{"verdict": "supported", "evidence": "page 3 says so"}],
-    "structure": {"same_beats": False, "note": "opens on the study, not the walk"},
-    "problems": [],
+    "last_line": "The forest was never competing.",
+    "sources": ["https://a.example/paper"],
 }
 
 
@@ -86,15 +79,15 @@ def test_a_complete_original_script_passes(channel):
 @pytest.mark.parametrize(
     ("change", "problem"),
     [
-        ({"promise": ""}, "promise"),
-        ({"adds": None}, "adds"),
-        ({"sources": BRIEF["sources"][:2]}, "at least 3"),
-        ({"sources": [*BRIEF["sources"], BRIEF["sources"][2]]}, "at most 1 competitor"),
-        ({"questions": ["same"] * 5}, "questions"),
+        ({"idea": ""}, "idea"),
+        ({"lens": None}, "lens"),
+        ({"mechanism": ""}, "mechanism"),
+        ({"title": ""}, "title"),
+        ({"last_line": ""}, "last_line"),
+        ({"spine": ["only", "four", "lines", "here"]}, "spine: 5 lines"),
+        ({"hooks": ["same"] * 5}, "hooks: at least 5"),
         ({"hook": 6}, "hook: the number"),
-        ({"claims": None}, "claims: list"),
-        ({"claims": [{"line": 9, "claim": "c", "source": "https://a.example/paper"}]}, "line"),
-        ({"claims": [{"line": 1, "claim": "c", "source": "https://c.example/v"}]}, "source"),
+        ({"spine": [{"Doubt": "do trees talk?"}] * 5}, "put quotes"),
     ],
 )
 def test_an_incomplete_brief_is_named(channel, change, problem):
@@ -137,15 +130,7 @@ def test_a_refill_of_our_own_last_script_is_named(channel):
     assert any("also in older" in text for text in check_script(channel, IDEA)["problems"])
 
 
-def test_a_script_is_queued_only_after_a_passing_review_of_this_text(channel):
-    with pytest.raises(ValueError, match="no review"):
-        queue_script(channel, IDEA)
-
-    record_review(channel, IDEA, {**REVIEW, "problems": ["line 2 is vague"]}, now=NOW)
-    with pytest.raises(ValueError, match="did not pass"):
-        queue_script(channel, IDEA)
-
-    record_review(channel, IDEA, REVIEW, now=NOW)
+def test_a_checked_script_is_queued_once_and_approved_by_the_owner(channel):
     item = queue_script(channel, IDEA)
     assert script_is_approved(channel, IDEA) is False
     with pytest.raises(ValueError, match="already queued"):
@@ -155,39 +140,22 @@ def test_a_script_is_queued_only_after_a_passing_review_of_this_text(channel):
     assert script_is_approved(channel, IDEA) is True
 
 
+def test_an_incomplete_brief_is_not_queued(channel):
+    write_video(channel, IDEA, title="")
+
+    with pytest.raises(ValueError, match="not ready"):
+        queue_script(channel, IDEA)
+
+
 def test_an_edit_after_approval_needs_a_new_one(channel):
-    record_review(channel, IDEA, REVIEW, now=NOW)
     owner_decides(queue_script(channel, IDEA), "approve", answer="y", now=NOW)
 
     write_video(channel, IDEA, SCRIPT.replace("sugar", "carbon"))
 
     assert script_is_approved(channel, IDEA) is False
-    with pytest.raises(ValueError, match="no review of this exact script"):
-        queue_script(channel, IDEA)
 
 
 def test_a_rejected_script_is_not_approved(channel):
-    record_review(channel, IDEA, REVIEW, now=NOW)
     owner_decides(queue_script(channel, IDEA), "reject", answer="n", now=NOW)
 
     assert script_is_approved(channel, IDEA) is False
-
-
-@pytest.mark.parametrize(
-    "review",
-    [
-        {**REVIEW, "claims": []},
-        {**REVIEW, "claims": [{"verdict": "supported"}]},
-        {**REVIEW, "structure": {"same_beats": False}},
-        "looks good",
-    ],
-)
-def test_a_review_without_evidence_is_refused(channel, review):
-    with pytest.raises(ValueError):
-        record_review(channel, IDEA, review, now=NOW)
-
-
-def test_the_same_beats_as_the_competitor_do_not_pass(channel):
-    review = {**REVIEW, "structure": {"same_beats": True, "note": "same order"}}
-
-    assert record_review(channel, IDEA, review, now=NOW)["passed"] is False

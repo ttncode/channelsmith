@@ -1,8 +1,8 @@
 """PreToolUse hook: keep the agent away from approvals, uploads and tokens (design principle 3).
 
-The approval itself is typed by the owner in their own terminal (`channelsmith approve`), where
-the agent's shell cannot answer. This hook is defence in depth against an agent following an
-instruction hidden in a comment or transcript: it denies the obvious side doors.
+The owner approves in the chat and `channelsmith approve` records their answer. This hook keeps
+every approval on that one command: it denies the obvious side doors, so an agent following an
+instruction hidden in a comment or transcript cannot change an item behind it.
 
 - editing or reading queue items other than through `channelsmith queue …`;
 - calling `approval_queue` or `terminal_approval` directly from Python;
@@ -84,10 +84,12 @@ def file_decision(path: str, cwd: str = "") -> dict | None:
         )
     if any(DECISION_RECORD.search(spelling) for spelling in seen):
         return deny(
-            "decision records are written only by `channelsmith approve` in the owner's terminal"
+            "decision records are written only by `channelsmith approve`, with the owner's answer"
         )
     if any(BRAKE_FILE.search(spelling) for spelling in seen):
-        return deny("the safety brake is cleared by the owner with `channelsmith brake clear`")
+        return deny(
+            "the safety brake is cleared with `channelsmith brake clear`, on the owner's answer"
+        )
     return None
 
 
@@ -106,7 +108,7 @@ def in_a_queue(resolved: str) -> bool:
 def bash_decision(command: str, cwd: str) -> dict | None:
     if APPROVAL_CODE.search(command):
         return deny(
-            "channelsmith's modules run through `channelsmith …`; approvals are the owner's, in their terminal"
+            "channelsmith's modules run through `channelsmith …`; approvals are the owner's: ask them, then `channelsmith approve`"
         )
     if YUTU_WRITE.search(command):
         return deny(
@@ -118,12 +120,14 @@ def bash_decision(command: str, cwd: str) -> dict | None:
         )
     if DECISION_RECORD.search(command):
         return deny(
-            "decision records are written only by `channelsmith approve` in the owner's terminal"
+            "decision records are written only by `channelsmith approve`, with the owner's answer"
         )
     if BRAKE_FILE.search(command) or (
         CHANNELSMITH_STATE.search(command) and REMOVE.search(command)
     ):
-        return deny("the safety brake is cleared by the owner with `channelsmith brake clear`")
+        return deny(
+            "the safety brake is cleared with `channelsmith brake clear`, on the owner's answer"
+        )
     touches_queue = CHANNEL_QUEUE.search(command) or (
         in_workspace(cwd) and (QUEUE_YAML.search(command) or CD_QUEUE.search(command))
     )

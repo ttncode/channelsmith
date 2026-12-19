@@ -247,7 +247,7 @@ def test_item_without_a_record_is_not_owner_approved(tmp_path):
     path = queued(tmp_path)
     decide(path, "approve", answer="y", confirmed_by="terminal", now=NOW)
 
-    with pytest.raises(ValueError, match="no decision from the owner's terminal"):
+    with pytest.raises(ValueError, match="no decision of the owner"):
         require_owner_approval(path, read_item(path))
 
 
