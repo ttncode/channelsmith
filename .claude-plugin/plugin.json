@@ -1,6 +1,6 @@
 {
   "name": "channelsmith",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Runs your own YouTube, TikTok, Instagram, Bluesky and Mastodon channels from Claude Code: niche and trend research, content planning, sourced scripts, a check before every post, publishing your videos, comment triage and replies, and analytics, with your approval in your own terminal before anything goes public.",
   "author": {
     "name": "ttncode",

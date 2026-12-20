@@ -4,6 +4,12 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
+### Added
+
+- The `grow` skill, called by hand as `/channelsmith:grow`, with 12 guides in `skills/grow/guides/` on getting a whole channel recommended on YouTube and TikTok: what trending means now, how the algorithms score a video, audience fit, topic × format research, YouTube and TikTok playbooks, a funnel diagnosis, a 90-day plan, myths and conflicting advice, templates and sources.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added
@@ -70,7 +76,8 @@ All notable changes to channelsmith are documented here. The format follows [Kee
 - Autopilot: scheduled passes for the steps above, with a safety brake that stops on any policy, quota or token error.
 - Owner approval for every public action: an item posts only after `channelsmith approve` in your own terminal, and a hook stops the agent from editing the queue, the decision records or the token files.
 
-[Unreleased]: https://github.com/ttncode/channelsmith/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ttncode/channelsmith/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ttncode/channelsmith/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ttncode/channelsmith/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/ttncode/channelsmith/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ttncode/channelsmith/compare/v0.1.0...v0.2.0
